@@ -1,0 +1,1 @@
+# AdPulse Lite application package
