@@ -601,6 +601,10 @@ const VIEWS = {
     document.getElementById('page-title').textContent = 'Bid inspector';
     document.getElementById('page-sub').textContent = 'Send one request through the auction and see how each bidder responded, who won and why the price is what it is.';
     root.innerHTML = `
+      <form id="ins-lookup" class="toolbar">
+        <div class="field" style="flex:1;min-width:220px"><label for="ins-rid">Lookup stored request_id</label><input id="ins-rid" type="text" placeholder="Paste request UUID from auctions table"></div>
+        <button class="btn sec" type="submit">Lookup</button>
+      </form>
       <form id="ins-form" class="toolbar">
         <div class="field"><label for="ins-pub">Publisher</label><select id="ins-pub">${PUBS.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('')}</select></div>
         <div class="field"><label for="ins-geo">Country</label><select id="ins-geo">${GEOS.map(g => `<option value="${g}">${g}</option>`).join('')}</select></div>
@@ -611,30 +615,7 @@ const VIEWS = {
       </form>
       <div id="ins-out"></div>`;
 
-    const run = async () => {
-      const floor = +document.getElementById('fl').value || 0;
-      const body = {
-        request_id: (crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0')),
-        publisher_id: document.getElementById('ins-pub').value,
-        geo: document.getElementById('ins-geo').value,
-        device: document.getElementById('ins-dev').value,
-        hour: clamp(parseInt(document.getElementById('ins-hr').value || '20', 10), 0, 23),
-        floor
-      };
-      usingDemo = false;
-      const resp = await load(CONFIG.paths.bid, () => {
-        const m = GEO_M[body.geo] * DEV_M[body.device] * (body.hour >= 18 && body.hour <= 22 ? 1.25 : 1.0);
-        const sim = [
-          {name: 'A', bid: +(1.0 * m * 0.95).toFixed(4), latency_ms: 21.4, timed_out: false},
-          {name: 'B', bid: +(0.9 * m * 1.02).toFixed(4), latency_ms: 18.7, timed_out: false},
-          {name: 'C', bid: +(1.1 * m * 1.12).toFixed(4), latency_ms: 24.9, timed_out: false},
-          {name: 'D', bid: null, latency_ms: CONFIG.timeoutMs, timed_out: true}
-        ];
-        const rc = resolveClient(sim, floor);
-        return {filled: rc.winner !== null, winner: rc.winner, price: rc.price, latency_ms: 24.9, bidders: sim};
-      }, {method: 'POST', body: JSON.stringify(body)});
-      setChip();
-
+    const drawWaterfall = (resp, floor, extraNote = '') => {
       const hasDebug = Array.isArray(resp.bidders);
       const bidders = hasDebug ? resp.bidders : [];
       const calc = resolveClient(bidders, floor);
@@ -665,8 +646,49 @@ const VIEWS = {
         <div class="sum">
           <div>${headline}</div>
           <div class="muted" style="margin-top:4px">${hasDebug ? esc(calc.reason) : 'Local illustration only.'}</div>
+          ${extraNote ? `<div class="muted" style="margin-top:4px">${esc(extraNote)}</div>` : ''}
           ${usingDemo ? '<div class="muted" style="margin-top:4px">API not reachable: local illustration of the auction rules.</div>' : ''}
         </div>`;
+    };
+
+    const run = async () => {
+      const floor = +document.getElementById('fl').value || 0;
+      const body = {
+        request_id: (crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0')),
+        publisher_id: document.getElementById('ins-pub').value,
+        geo: document.getElementById('ins-geo').value,
+        device: document.getElementById('ins-dev').value,
+        hour: clamp(parseInt(document.getElementById('ins-hr').value || '20', 10), 0, 23),
+        floor
+      };
+      usingDemo = false;
+      const resp = await load(CONFIG.paths.bid, () => {
+        const m = GEO_M[body.geo] * DEV_M[body.device] * (body.hour >= 18 && body.hour <= 22 ? 1.25 : 1.0);
+        const sim = [
+          {name: 'A', bid: +(1.0 * m * 0.95).toFixed(4), latency_ms: 21.4, timed_out: false},
+          {name: 'B', bid: +(0.9 * m * 1.02).toFixed(4), latency_ms: 18.7, timed_out: false},
+          {name: 'C', bid: +(1.1 * m * 1.12).toFixed(4), latency_ms: 24.9, timed_out: false},
+          {name: 'D', bid: null, latency_ms: CONFIG.timeoutMs, timed_out: true}
+        ];
+        const rc = resolveClient(sim, floor);
+        return {filled: rc.winner !== null, winner: rc.winner, price: rc.price, latency_ms: 24.9, bidders: sim};
+      }, {method: 'POST', body: JSON.stringify(body)});
+      setChip();
+      drawWaterfall(resp, floor);
+    };
+
+    document.getElementById('ins-lookup').onsubmit = async e => {
+      e.preventDefault();
+      const rid = document.getElementById('ins-rid').value.trim();
+      if (!rid) return;
+      try {
+        usingDemo = false;
+        const resp = await api(`/api/v1/requests/${encodeURIComponent(rid)}`);
+        setChip();
+        drawWaterfall(resp, +resp.floor || 0, `Stored run_tag=${resp.run_tag} · ${resp.publisher_id} · ${resp.geo}/${resp.device} · floor ${fmtMoney(resp.floor)}`);
+      } catch (err) {
+        document.getElementById('ins-out').innerHTML = `<div class="err-msg">${esc(err.message)}</div>`;
+      }
     };
 
     document.getElementById('ins-form').onsubmit = e => { e.preventDefault(); run(); };
@@ -782,7 +804,47 @@ const VIEWS = {
           <div class="field"><label for="csv-pick">Load results/benchmarks.csv</label><input id="csv-pick" type="file" accept=".csv"></div>
         </div>
         <div id="perf-tbl"></div>
+      </div>
+      <div class="section">
+        <h2 class="section-h">Compare two runs (PostgreSQL)</h2>
+        <div id="perf-cmp"></div>
       </div>`;
+
+    const renderCompare = async () => {
+      const host = document.getElementById('perf-cmp');
+      let runs = [];
+      try { runs = await api('/api/v1/metrics/compare'); } catch { host.innerHTML = '<p class="muted">Start the backend to compare stored run tags.</p>'; return; }
+      if (runs.length < 2) { host.innerHTML = '<p class="muted">Need at least two distinct run_tags in auctions to compare.</p>'; return; }
+      let tagA = runs[runs.length - 1].run_tag, tagB = runs[0].run_tag;
+      const draw = () => {
+        const a = runs.find(r => r.run_tag === tagA) || runs[0];
+        const b = runs.find(r => r.run_tag === tagB) || runs[0];
+        const row = (lbl, va, vb, fmt, unit = '') => {
+          const d = (vb ?? 0) - (va ?? 0);
+          const sign = d > 0 ? '+' : '';
+          return `<tr><td>${lbl}</td><td class="num">${fmt(va)}${unit}</td><td class="num">${fmt(vb)}${unit}</td><td class="num">${sign}${fmt(d)}${unit}</td></tr>`;
+        };
+        host.innerHTML = `
+          <div class="toolbar" style="padding-top:0;border-bottom:0">
+            <div class="field"><label for="cmp-a">Run A</label><select id="cmp-a">${runs.map(r => `<option value="${esc(r.run_tag)}" ${r.run_tag === tagA ? 'selected' : ''}>${esc(r.run_tag)}</option>`).join('')}</select></div>
+            <div class="field"><label for="cmp-b">Run B</label><select id="cmp-b">${runs.map(r => `<option value="${esc(r.run_tag)}" ${r.run_tag === tagB ? 'selected' : ''}>${esc(r.run_tag)}</option>`).join('')}</select></div>
+          </div>
+          <table>
+            <thead><tr><th>Metric</th><th class="num">${esc(a.run_tag)}</th><th class="num">${esc(b.run_tag)}</th><th class="num">Delta (B - A)</th></tr></thead>
+            <tbody>
+              ${row('Auctions', a.auctions, b.auctions, fmtInt)}
+              ${row('Fill rate', (a.fill_rate || 0) * 100, (b.fill_rate || 0) * 100, v => (+v).toFixed(1), '%')}
+              ${row('Avg price', a.avg_price || 0, b.avg_price || 0, fmtMoney)}
+              ${row('p50 latency', a.p50_ms || 0, b.p50_ms || 0, v => (+v).toFixed(1), ' ms')}
+              ${row('p95 latency', a.p95_ms || 0, b.p95_ms || 0, v => (+v).toFixed(1), ' ms')}
+              ${row('p99 latency', a.p99_ms || 0, b.p99_ms || 0, v => (+v).toFixed(1), ' ms')}
+            </tbody>
+          </table>`;
+        document.getElementById('cmp-a').onchange = e => { tagA = e.target.value; draw(); };
+        document.getElementById('cmp-b').onchange = e => { tagB = e.target.value; draw(); };
+      };
+      draw();
+    };
 
     document.getElementById('csv-pick').onchange = async e => {
       const f = e.target.files[0];
@@ -814,6 +876,7 @@ const VIEWS = {
 
     renderTable();
     await renderStats();
+    await renderCompare();
     perfTimer = setInterval(() => { if (!document.hidden) renderStats(); }, 5000);
   },
 
@@ -1017,7 +1080,19 @@ const VIEWS = {
             </tr>`).join('') || '<tr><td colspan="5" class="muted">No lots yet.</td></tr>'}
           </tbody>
         </table>
-        <div id="adm-lot-err" class="err-msg"></div>`;
+        <div id="adm-lot-err" class="err-msg"></div>
+        <div id="adm-audit" style="margin-top:14px"></div>`;
+      try {
+        const logs = await api('/api/v1/audit');
+        if (logs.length) {
+          document.getElementById('adm-audit').innerHTML = `
+            <h3 class="section-h">Recent admin audit log</h3>
+            <table>
+              <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>Detail</th></tr></thead>
+              <tbody>${logs.slice(0, 8).map(a => `<tr><td>${esc(new Date(a.ts).toLocaleTimeString())}</td><td>${esc(a.actor_email)}</td><td>${esc(a.action)}</td><td class="muted">${esc(a.target_id.slice(0, 8))}</td><td class="muted">${esc(a.detail)}</td></tr>`).join('')}</tbody>
+            </table>`;
+        }
+      } catch {}
       document.getElementById('new-lot-form').onsubmit = async ev => {
         ev.preventDefault();
         try {

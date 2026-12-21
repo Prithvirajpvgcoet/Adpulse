@@ -15,6 +15,7 @@ from .auth import (
     ensure_seed_users,
     get_current_user,
     hash_password,
+    record_audit,
     require_role,
     verify_password,
 )
@@ -203,6 +204,7 @@ async def create_lot(req: CreateLotRequest, user: dict = Depends(require_role("a
         req.min_inc_cents,
         req.duration_s,
     )
+    await record_audit(app.state.pool, user, "lot.create", str(lid), req.title.strip())
     return _serialize_lot(row)
 
 
@@ -220,7 +222,72 @@ async def bid_lot(lot_id: str, req: PlaceBidRequest, user: dict = Depends(requir
 async def control_lot(lot_id: str, action: str, user: dict = Depends(require_role("admin"))):
     if action not in ("start", "pause", "extend", "close"):
         raise HTTPException(status_code=404, detail="Unknown action")
-    return await admin_transition(app.state.pool, lot_id, action)
+    snap = await admin_transition(app.state.pool, lot_id, action)
+    await record_audit(app.state.pool, user, f"lot.{action}", lot_id, f"status={snap['status']}")
+    return snap
+
+
+@app.get("/api/v1/requests/{request_id}")
+async def lookup_request(request_id: str, run_tag: str | None = None):
+    try:
+        rid = uuid.UUID(request_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid request_id UUID")
+    auc = await app.state.pool.fetchrow(
+        """
+        SELECT request_id::text, run_tag, ts, publisher_id, geo, device, hour, floor,
+               winner, clearing_price AS price, filled, latency_ms
+        FROM auctions
+        WHERE request_id=$1 AND ($2::text IS NULL OR run_tag=$2)
+        ORDER BY ts DESC LIMIT 1
+        """,
+        rid,
+        run_tag,
+    )
+    if not auc:
+        raise HTTPException(status_code=404, detail="Request not found")
+    bids = await app.state.pool.fetch(
+        """
+        SELECT bidder AS name, bid, latency_ms, timed_out
+        FROM bids
+        WHERE request_id=$1 AND run_tag=$2
+        ORDER BY bidder
+        """,
+        rid,
+        auc["run_tag"],
+    )
+    d = dict(auc)
+    d["ts"] = d["ts"].isoformat()
+    d["bidders"] = [dict(b) for b in bids]
+    return d
+
+
+@app.get("/api/v1/metrics/compare")
+async def compare_runs():
+    rows = await app.state.pool.fetch(
+        """
+        SELECT run_tag,
+               count(*)::int AS auctions,
+               avg(filled::int)::float AS fill_rate,
+               avg(clearing_price) FILTER (WHERE filled)::float AS avg_price,
+               percentile_cont(0.50) WITHIN GROUP (ORDER BY latency_ms)::float AS p50_ms,
+               percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)::float AS p95_ms,
+               percentile_cont(0.99) WITHIN GROUP (ORDER BY latency_ms)::float AS p99_ms
+        FROM auctions
+        GROUP BY run_tag
+        ORDER BY max(ts) DESC
+        """
+    )
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/v1/audit")
+async def get_audit(user: dict = Depends(require_role("admin"))):
+    rows = await app.state.pool.fetch(
+        "SELECT audit_id::text, actor_email, action, target_id, detail, ts "
+        "FROM audit_log ORDER BY ts DESC LIMIT 30"
+    )
+    return [{**dict(r), "ts": r["ts"].isoformat()} for r in rows]
 
 
 @app.websocket("/ws/lots/{lot_id}")

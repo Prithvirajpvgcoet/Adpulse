@@ -87,3 +87,15 @@ CREATE TABLE IF NOT EXISTS lot_bids(
 );
 
 CREATE INDEX IF NOT EXISTS ix_lot_bids_lot_ts ON lot_bids(lot_id, ts DESC);
+
+CREATE TABLE IF NOT EXISTS audit_log(
+    audit_id UUID PRIMARY KEY,
+    actor_id UUID REFERENCES users(user_id),
+    actor_email TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target_id TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    ts TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_audit_ts ON audit_log(ts DESC);

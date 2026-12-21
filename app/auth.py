@@ -114,3 +114,21 @@ async def ensure_seed_users(pool) -> None:
                 hash_password(pw),
                 role,
             )
+
+
+async def record_audit(pool, user: dict, action: str, target_id: str, detail: str = "") -> None:
+    try:
+        await pool.execute(
+            """
+            INSERT INTO audit_log(audit_id, actor_id, actor_email, action, target_id, detail)
+            VALUES($1, $2, $3, $4, $5, $6)
+            """,
+            uuid.uuid4(),
+            uuid.UUID(user["sub"]),
+            user.get("email", ""),
+            action,
+            target_id,
+            detail,
+        )
+    except Exception:
+        pass

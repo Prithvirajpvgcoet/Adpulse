@@ -86,3 +86,54 @@ async def test_api_health_bid_stats_recommend_and_console():
         assert r_con.status_code == 200
         assert "AdPulse Console" in r_con.text
         assert "Model outcome" in r_con.text
+
+
+@pytest.mark.asyncio
+async def test_request_lookup_compare_and_audit_endpoints():
+    import datetime as dt
+    from app.auth import create_token
+
+    class LookupPool:
+        async def fetchrow(self, sql, *args):
+            return {
+                "request_id": "00000000-0000-4000-8000-000000000555",
+                "run_tag": "optimized",
+                "ts": dt.datetime(2026, 12, 21, 10, 0, tzinfo=dt.timezone.utc),
+                "publisher_id": "p1",
+                "geo": "US",
+                "device": "ctv",
+                "hour": 20,
+                "floor": 1.0,
+                "winner": "C",
+                "price": 1.51,
+                "filled": True,
+                "latency_ms": 22.5,
+            }
+
+        async def fetch(self, sql, *args):
+            if "FROM bids" in sql:
+                return [{"name": "A", "bid": 1.5, "latency_ms": 18.0, "timed_out": False}]
+            if "GROUP BY run_tag" in sql:
+                return [
+                    {"run_tag": "baseline", "auctions": 100, "fill_rate": 0.6, "avg_price": 1.4, "p50_ms": 80.0, "p95_ms": 140.0, "p99_ms": 190.0},
+                    {"run_tag": "optimized", "auctions": 100, "fill_rate": 0.6, "avg_price": 1.4, "p50_ms": 24.0, "p95_ms": 42.0, "p99_ms": 49.0},
+                ]
+            return [{"audit_id": "a1", "actor_email": "admin@adpulse.local", "action": "lot.start", "target_id": "l1", "detail": "status=open", "ts": dt.datetime(2026, 12, 21, 10, 0, tzinfo=dt.timezone.utc)}]
+
+    app.state.pool = LookupPool()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_req = await client.get("/api/v1/requests/00000000-0000-4000-8000-000000000555")
+        assert r_req.status_code == 200
+        assert r_req.json()["winner"] == "C" and len(r_req.json()["bidders"]) == 1
+
+        r_cmp = await client.get("/api/v1/metrics/compare")
+        assert r_cmp.status_code == 200 and len(r_cmp.json()) == 2
+
+        cust_tok = create_token("u1", "a@b.com", "Alice", "customer")
+        r_aud_403 = await client.get("/api/v1/audit", headers={"Authorization": f"Bearer {cust_tok}"})
+        assert r_aud_403.status_code == 403
+
+        adm_tok = create_token("a1", "admin@adpulse.local", "Admin", "admin")
+        r_aud = await client.get("/api/v1/audit", headers={"Authorization": f"Bearer {adm_tok}"})
+        assert r_aud.status_code == 200 and r_aud.json()[0]["action"] == "lot.start"
