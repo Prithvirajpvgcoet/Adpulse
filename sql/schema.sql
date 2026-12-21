@@ -49,3 +49,41 @@ INSERT INTO publishers VALUES
     ('p9', 'AppNest', 'mid'),
     ('p10', 'QuizTime', 'long_tail')
 ON CONFLICT DO NOTHING;
+
+
+CREATE TABLE IF NOT EXISTS users(
+    user_id UUID PRIMARY KEY,
+    email TEXT UNIQUE NOT NULL,
+    name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('customer', 'admin')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS lots(
+    lot_id UUID PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    floor_cents INT NOT NULL CHECK (floor_cents >= 0),
+    min_inc_cents INT NOT NULL DEFAULT 100 CHECK (min_inc_cents > 0),
+    duration_s INT NOT NULL DEFAULT 120 CHECK (duration_s > 0),
+    high_bid_cents INT,
+    high_bidder_id UUID REFERENCES users(user_id),
+    high_bidder_name TEXT,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'open', 'paused', 'closed')),
+    ends_at TIMESTAMPTZ,
+    version INT NOT NULL DEFAULT 1,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS lot_bids(
+    bid_id UUID PRIMARY KEY,
+    lot_id UUID NOT NULL REFERENCES lots(lot_id),
+    user_id UUID NOT NULL REFERENCES users(user_id),
+    user_name TEXT NOT NULL,
+    amount_cents INT NOT NULL,
+    accepted BOOLEAN NOT NULL,
+    ts TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_lot_bids_lot_ts ON lot_bids(lot_id, ts DESC);

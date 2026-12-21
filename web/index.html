@@ -96,6 +96,14 @@ select,input[type="number"],input[type="file"]{padding:6px 9px;border:1px solid 
 .mb-sec:last-child{border-bottom:0;padding-bottom:0}
 .mb-title{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px}
 .mb-row{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;font-variant-numeric:tabular-nums}
+.auth-card{max-width:420px;margin-top:20px;padding:20px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.auth-tabs{display:flex;gap:8px;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.lot-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--line)}
+.lot-pill.open{color:var(--good);border-color:var(--good)}
+.lot-pill.paused{color:var(--warn);border-color:var(--warn)}
+.lot-pill.closed{color:var(--bad);border-color:var(--bad)}
+.err-msg{color:var(--bad);font-size:12.5px;margin-top:8px}
+.auth-box{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
 @media (max-width:860px){
   .shell{grid-template-columns:1fr}
   .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:14px 16px}
@@ -131,12 +139,18 @@ select,input[type="number"],input[type="file"]{padding:6px 9px;border:1px solid 
           <a class="nav-item" href="#admin" data-route="admin">Run auctions</a>
         </div>
         <div class="nav-group">
+          <div class="nav-label">Auction Room</div>
+          <a class="nav-item" href="#bidder" data-route="bidder">Live bidding</a>
+          <a class="nav-item" href="#login" data-route="login">Account</a>
+        </div>
+        <div class="nav-group">
           <div class="nav-label">System</div>
           <a class="nav-item" href="#performance" data-route="performance">Performance</a>
         </div>
       </nav>
     </div>
     <div class="side-foot">
+      <div id="auth-box" class="auth-box"></div>
       <label for="api-base">API address</label>
       <input id="api-base" type="text" spellcheck="false">
       <label class="check-row">
@@ -190,6 +204,33 @@ const DEV_M = {ctv:1.8, mobile_app:1.3, mobile_web:1.0, desktop:0.9};
 
 let usingDemo = false;
 let perfTimer = null;
+let lotWs = null;
+let lotTimer = null;
+
+const auth = {
+  token: store.get('adpulse_token') || '',
+  user: (() => { try { return JSON.parse(store.get('adpulse_user') || 'null'); } catch { return null; } })(),
+  set(token, user) {
+    this.token = token || '';
+    this.user = user || null;
+    store.set('adpulse_token', this.token);
+    store.set('adpulse_user', this.user ? JSON.stringify(this.user) : '');
+    renderAuthBox();
+  }
+};
+
+function renderAuthBox() {
+  const el = document.getElementById('auth-box');
+  if (!el) return;
+  if (auth.user) {
+    el.innerHTML = `<div style="font-weight:600">${esc(auth.user.name)} <span class="muted">(${esc(auth.user.role)})</span></div>
+      <button id="btn-logout" class="btn sec" type="button" style="margin-top:6px;padding:4px 10px;font-size:12px">Sign out</button>`;
+    document.getElementById('btn-logout').onclick = () => { auth.set('', null); route(); };
+  } else {
+    el.innerHTML = `<div class="muted">Not signed in</div>
+      <a href="#login" class="btn sec" style="display:inline-block;margin-top:6px;padding:4px 10px;font-size:12px;text-decoration:none">Sign in</a>`;
+  }
+}
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -210,12 +251,20 @@ async function api(path, opts = {}) {
   const ctl = new AbortController();
   const id = setTimeout(() => ctl.abort(), 3500);
   try {
+    const headers = {'Content-Type': 'application/json', ...(opts.headers || {})};
+    if (auth.token) headers['Authorization'] = 'Bearer ' + auth.token;
     const res = await fetch(CONFIG.apiBase.replace(/\/$/, '') + path, {
       ...opts,
-      headers: {'Content-Type': 'application/json', ...(opts.headers || {})},
+      headers,
       signal: ctl.signal
     });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) {
+      let msg = 'HTTP ' + res.status;
+      try { const j = await res.json(); if (j.detail) msg = j.detail; } catch {}
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
+    }
     return await res.json();
   } finally {
     clearTimeout(id);
@@ -781,6 +830,10 @@ const VIEWS = {
     };
 
     root.innerHTML = `
+      <div class="section" style="padding-top:12px">
+        <h2 class="section-h">Live lot controls (Admin)</h2>
+        <div id="adm-lots"></div>
+      </div>
       <div class="admin-grid">
         <div>
           <form id="adm-form" class="toolbar" style="padding-top:0">
@@ -931,12 +984,257 @@ const VIEWS = {
       running = false;
     };
 
+    const renderAdminLots = async () => {
+      const host = document.getElementById('adm-lots');
+      if (!auth.user || auth.user.role !== 'admin') {
+        host.innerHTML = `<p class="muted">Sign in as an <b>admin</b> on the <a href="#login">Account</a> page to create, start, pause, extend, or close live lots.</p>`;
+        return;
+      }
+      let lots = [];
+      try { lots = await api('/api/v1/lots'); } catch (e) { host.innerHTML = `<p class="err-msg">${esc(e.message)}</p>`; return; }
+      host.innerHTML = `
+        <form id="new-lot-form" class="toolbar" style="padding-top:0">
+          <div class="field"><label for="nl-title">New lot title</label><input id="nl-title" type="text" placeholder="e.g. US CTV Slot" style="width:190px" required></div>
+          <div class="field"><label for="nl-floor">Floor ($)</label><input id="nl-floor" type="number" step="0.5" min="0" value="10.00" style="width:82px"></div>
+          <div class="field"><label for="nl-inc">Min inc ($)</label><input id="nl-inc" type="number" step="0.25" min="0.25" value="1.00" style="width:82px"></div>
+          <div class="field"><label for="nl-dur">Duration (s)</label><input id="nl-dur" type="number" min="10" max="3600" value="120" style="width:82px"></div>
+          <button class="btn sec" type="submit">Create lot</button>
+        </form>
+        <table>
+          <thead><tr><th>Lot</th><th>Status</th><th class="num">High bid</th><th>Leader</th><th>Controls</th></tr></thead>
+          <tbody>
+            ${lots.map(l => `<tr>
+              <td><b>${esc(l.title)}</b></td>
+              <td><span class="lot-pill ${esc(l.status)}">${esc(l.status)}</span></td>
+              <td class="num">${l.high_bid_cents !== null ? fmtMoney(l.high_bid_cents / 100) : fmtMoney(l.floor_cents / 100) + ' (floor)'}</td>
+              <td>${esc(l.high_bidder_name || '—')}</td>
+              <td>
+                <button class="btn sec" data-act="start" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Start</button>
+                <button class="btn sec" data-act="pause" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Pause</button>
+                <button class="btn sec" data-act="extend" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">+30s</button>
+                <button class="btn sec" data-act="close" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Close</button>
+              </td>
+            </tr>`).join('') || '<tr><td colspan="5" class="muted">No lots yet.</td></tr>'}
+          </tbody>
+        </table>
+        <div id="adm-lot-err" class="err-msg"></div>`;
+      document.getElementById('new-lot-form').onsubmit = async ev => {
+        ev.preventDefault();
+        try {
+          await api('/api/v1/lots', {method: 'POST', body: JSON.stringify({
+            title: document.getElementById('nl-title').value,
+            floor_cents: Math.round((+document.getElementById('nl-floor').value || 0) * 100),
+            min_inc_cents: Math.round((+document.getElementById('nl-inc').value || 1) * 100),
+            duration_s: parseInt(document.getElementById('nl-dur').value || '120', 10)
+          })});
+          renderAdminLots();
+        } catch (err) { document.getElementById('adm-lot-err').textContent = err.message; }
+      };
+      host.querySelectorAll('button[data-act]').forEach(b => {
+        b.onclick = async () => {
+          try {
+            await api(`/api/v1/lots/${b.dataset.id}/${b.dataset.act}`, {method: 'POST'});
+            renderAdminLots();
+          } catch (err) { document.getElementById('adm-lot-err').textContent = err.message; }
+        };
+      });
+    };
+
+    await renderAdminLots();
     await refreshRec();
+  },
+
+  async login(root) {
+    document.getElementById('page-title').textContent = 'Account';
+    document.getElementById('page-sub').textContent = 'Sign in as a customer to bid on live lots, or as an admin to conduct auctions.';
+    let mode = 'login';
+    const draw = (errText = '') => {
+      root.innerHTML = `
+        <div class="auth-card">
+          <div class="auth-tabs">
+            <button id="tab-login" class="btn ${mode === 'login' ? '' : 'sec'}" type="button">Sign in</button>
+            <button id="tab-reg" class="btn ${mode === 'register' ? '' : 'sec'}" type="button">Create customer account</button>
+          </div>
+          <form id="auth-form">
+            ${mode === 'register' ? '<div class="field" style="margin-bottom:10px"><label for="au-name">Name</label><input id="au-name" type="text" required></div>' : ''}
+            <div class="field" style="margin-bottom:10px"><label for="au-email">Email</label><input id="au-email" type="text" required></div>
+            <div class="field" style="margin-bottom:12px"><label for="au-pw">Password</label><input id="au-pw" type="password" required></div>
+            <button class="btn" type="submit">${mode === 'login' ? 'Sign in' : 'Register'}</button>
+            ${mode === 'login' ? `
+              <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+                <button id="fill-cust" class="btn sec" type="button" style="font-size:12px;padding:4px 9px">Demo customer</button>
+                <button id="fill-adm" class="btn sec" type="button" style="font-size:12px;padding:4px 9px">Demo admin</button>
+              </div>` : ''}
+            <div id="au-err" class="err-msg">${esc(errText)}</div>
+          </form>
+        </div>`;
+      document.getElementById('tab-login').onclick = () => { mode = 'login'; draw(); };
+      document.getElementById('tab-reg').onclick = () => { mode = 'register'; draw(); };
+      if (mode === 'login') {
+        document.getElementById('fill-cust').onclick = () => {
+          document.getElementById('au-email').value = 'alice@adpulse.local';
+          document.getElementById('au-pw').value = 'bidder123';
+        };
+        document.getElementById('fill-adm').onclick = () => {
+          document.getElementById('au-email').value = 'admin@adpulse.local';
+          document.getElementById('au-pw').value = 'admin123';
+        };
+      }
+      document.getElementById('auth-form').onsubmit = async e => {
+        e.preventDefault();
+        try {
+          const path = mode === 'login' ? '/auth/login' : '/auth/register';
+          const payload = {
+            email: document.getElementById('au-email').value,
+            password: document.getElementById('au-pw').value
+          };
+          if (mode === 'register') payload.name = document.getElementById('au-name').value;
+          const res = await api(path, {method: 'POST', body: JSON.stringify(payload)});
+          auth.set(res.token, res.user);
+          location.hash = res.user.role === 'admin' ? '#admin' : '#bidder';
+        } catch (err) { draw(err.message); }
+      };
+    };
+    draw();
+  },
+
+  async bidder(root) {
+    document.getElementById('page-title').textContent = 'Live bidding';
+    document.getElementById('page-sub').textContent = 'Watch the current lot, see bids arrive in real time over WebSocket, and place your bid.';
+    let lots = [];
+    try {
+      lots = await api('/api/v1/lots');
+    } catch {
+      usingDemo = true;
+      root.innerHTML = '<div class="sum">Backend not reachable. Start the FastAPI server and PostgreSQL to join live bidding.</div>';
+      return;
+    }
+    if (!lots.length) {
+      root.innerHTML = '<div class="sum">No lots available yet. Ask an admin to create one.</div>';
+      return;
+    }
+    let activeId = lots[0].lot_id;
+    let snap = null;
+    let serverOffsetMs = 0;
+
+    root.innerHTML = `
+      <div class="toolbar">
+        <div class="field">
+          <label for="lot-sel">Select lot</label>
+          <select id="lot-sel">${lots.map(l => `<option value="${esc(l.lot_id)}">${esc(l.title)} (${esc(l.status)})</option>`).join('')}</select>
+        </div>
+        <button id="lot-refresh" class="btn sec" type="button">Refresh</button>
+      </div>
+      <div id="lot-stage"></div>`;
+
+    const drawStage = () => {
+      if (!snap) return;
+      const stage = document.getElementById('lot-stage');
+      if (!stage) return;
+      const curCents = snap.high_bid_cents !== null ? snap.high_bid_cents : snap.floor_cents;
+      const minNext = snap.high_bid_cents !== null ? snap.high_bid_cents + snap.min_inc_cents : snap.floor_cents;
+      const isLeading = auth.user && snap.high_bidder_id === auth.user.user_id;
+      const hasBid = auth.user && Array.isArray(snap.bids) && snap.bids.some(b => b.user_id === auth.user.user_id);
+
+      let youStatus = 'Watching';
+      if (snap.status === 'closed') youStatus = isLeading ? 'You won' : 'Closed';
+      else if (isLeading) youStatus = 'You are leading';
+      else if (hasBid) youStatus = 'Outbid';
+
+      const fmtLeft = () => {
+        if (snap.status !== 'open' || !snap.ends_at) return '—';
+        const ms = Date.parse(snap.ends_at) - (Date.now() + serverOffsetMs);
+        if (ms <= 0) return '00:00';
+        const s = Math.ceil(ms / 1000);
+        return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      };
+
+      stage.innerHTML = `
+        <div class="section" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <div>
+            <h2 style="font-family:var(--serif);font-size:20px;margin:0">${esc(snap.title)}</h2>
+            <div class="muted">${esc(snap.description || '')}</div>
+          </div>
+          <span class="lot-pill ${esc(snap.status)}">${esc(snap.status)}</span>
+        </div>
+        <div class="figures">
+          <div class="figure"><div class="lbl">${snap.high_bid_cents !== null ? 'Current high bid' : 'Starting floor'}</div><b>${fmtMoney(curCents / 100)}</b></div>
+          <div class="figure"><div class="lbl">Minimum next bid</div><b>${fmtMoney(minNext / 100)}</b></div>
+          <div class="figure"><div class="lbl">High bidder</div><b>${esc(snap.high_bidder_name || 'None')}</b><div class="delta">${esc(youStatus)}</div></div>
+          <div class="figure"><div class="lbl">Time remaining</div><b id="lot-cd">${fmtLeft()}</b></div>
+          <div class="figure"><div class="lbl">Updates</div><b>v${snap.version}</b><div class="delta">WebSocket live</div></div>
+        </div>
+        <div class="section">
+          ${auth.user ? `
+            <form id="bid-form" class="toolbar" style="border-bottom:0;padding:0">
+              <div class="field"><label for="bid-amt">Your bid ($)</label><input id="bid-amt" type="number" step="0.5" min="${(minNext / 100).toFixed(2)}" value="${(minNext / 100).toFixed(2)}" style="width:110px"></div>
+              <button class="btn" type="submit" ${snap.status !== 'open' ? 'disabled' : ''}>Place bid</button>
+              <button id="qb-1" class="btn sec" type="button" ${snap.status !== 'open' ? 'disabled' : ''}>+${fmtMoney(snap.min_inc_cents / 100)}</button>
+              <button id="qb-2" class="btn sec" type="button" ${snap.status !== 'open' ? 'disabled' : ''}>+${fmtMoney((snap.min_inc_cents * 5) / 100)}</button>
+            </form>
+            <div id="bid-err" class="err-msg"></div>
+          ` : `<div class="sum">Sign in on the <a href="#login">Account</a> page as a customer to place bids.</div>`}
+        </div>
+        <div class="section">
+          <h2 class="section-h">Live bid feed</h2>
+          <table>
+            <thead><tr><th>Time</th><th>Bidder</th><th class="num">Amount</th></tr></thead>
+            <tbody>
+              ${(snap.bids || []).map(b => `<tr><td>${esc(new Date(b.ts).toLocaleTimeString())}</td><td>${esc(b.user_name)}</td><td class="num">${fmtMoney(b.amount_cents / 100)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No bids placed yet.</td></tr>'}
+            </tbody>
+          </table>
+        </div>`;
+
+      if (lotTimer) clearInterval(lotTimer);
+      lotTimer = setInterval(() => {
+        const cd = document.getElementById('lot-cd');
+        if (cd) cd.textContent = fmtLeft();
+      }, 500);
+
+      const submitBid = async cents => {
+        const bidId = crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0');
+        try {
+          snap = await api(`/api/v1/lots/${activeId}/bid`, {method: 'POST', body: JSON.stringify({bid_id: bidId, amount_cents: cents})});
+          drawStage();
+        } catch (err) {
+          const el = document.getElementById('bid-err');
+          if (el) el.textContent = err.message;
+        }
+      };
+
+      const bf = document.getElementById('bid-form');
+      if (bf) {
+        bf.onsubmit = e => { e.preventDefault(); submitBid(Math.round((+document.getElementById('bid-amt').value || 0) * 100)); };
+        document.getElementById('qb-1').onclick = () => submitBid(minNext);
+        document.getElementById('qb-2').onclick = () => submitBid(minNext + snap.min_inc_cents * 4);
+      }
+    };
+
+    const connectLot = async id => {
+      activeId = id;
+      if (lotWs) { try { lotWs.close(); } catch {} lotWs = null; }
+      snap = await api(`/api/v1/lots/${id}`);
+      if (snap.server_now) serverOffsetMs = Date.parse(snap.server_now) - Date.now();
+      drawStage();
+      const wsBase = CONFIG.apiBase.replace(/^http/, 'ws').replace(/\/$/, '');
+      lotWs = new WebSocket(`${wsBase}/ws/lots/${id}`);
+      lotWs.onmessage = ev => {
+        const next = JSON.parse(ev.data);
+        if (next.server_now) serverOffsetMs = Date.parse(next.server_now) - Date.now();
+        if (!snap || next.version >= snap.version) { snap = next; drawStage(); }
+      };
+    };
+
+    document.getElementById('lot-sel').onchange = e => connectLot(e.target.value);
+    document.getElementById('lot-refresh').onclick = () => connectLot(activeId);
+    await connectLot(activeId);
   }
 };
 
 async function route() {
   if (perfTimer) { clearInterval(perfTimer); perfTimer = null; }
+  if (lotTimer) { clearInterval(lotTimer); lotTimer = null; }
+  if (lotWs) { try { lotWs.close(); } catch {} lotWs = null; }
   const h = (location.hash || '#overview').replace('#', '');
   const key = VIEWS[h] ? h : 'overview';
   document.querySelectorAll('.nav-item').forEach(a => {
@@ -964,6 +1262,7 @@ demoChk.onchange = () => {
 };
 
 window.addEventListener('hashchange', route);
+renderAuthBox();
 route();
 </script>
 </body>

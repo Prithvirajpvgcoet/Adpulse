@@ -1,14 +1,35 @@
 from contextlib import asynccontextmanager
 import os
 import time
+import uuid
 import asyncpg
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from . import config
 from .auction import run_auction
+from .auth import (
+    LoginRequest,
+    RegisterRequest,
+    create_token,
+    ensure_seed_users,
+    get_current_user,
+    hash_password,
+    require_role,
+    verify_password,
+)
 from .floor import lookup as floor_lookup, lookup_detail
 from .logger import make_logger
+from .lots import (
+    CreateLotRequest,
+    PlaceBidRequest,
+    _serialize_lot,
+    admin_transition,
+    ensure_seed_lots,
+    get_lot_snapshot,
+    hub as lot_hub,
+    place_bid,
+)
 from .models import BidRequest, BidResponse, BidderDetail
 
 
@@ -16,6 +37,8 @@ from .models import BidRequest, BidResponse, BidderDetail
 async def lifespan(app: FastAPI):
     pool = await asyncpg.create_pool(config.DB_DSN, min_size=5, max_size=20)
     app.state.pool = pool
+    await ensure_seed_users(pool)
+    await ensure_seed_lots(pool)
     app.state.log = make_logger(config.LOG_MODE, pool)
     await app.state.log.start()
     yield
@@ -121,6 +144,97 @@ async def alerts(run_tag: str | None = None):
         run_tag,
     )
     return [dict(r) for r in rows]
+
+
+@app.post("/auth/register")
+async def auth_register(req: RegisterRequest):
+    uid = uuid.uuid4()
+    pw_hash = hash_password(req.password)
+    try:
+        await app.state.pool.execute(
+            "INSERT INTO users(user_id, email, name, password_hash, role) VALUES($1, $2, $3, $4, 'customer')",
+            uid,
+            req.email.lower().strip(),
+            req.name.strip(),
+            pw_hash,
+        )
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(status_code=409, detail="Email already registered")
+    token = create_token(str(uid), req.email.lower().strip(), req.name.strip(), "customer")
+    return {"token": token, "user": {"user_id": str(uid), "email": req.email.lower().strip(), "name": req.name.strip(), "role": "customer"}}
+
+
+@app.post("/auth/login")
+async def auth_login(req: LoginRequest):
+    row = await app.state.pool.fetchrow(
+        "SELECT user_id, email, name, password_hash, role FROM users WHERE email=$1",
+        req.email.lower().strip(),
+    )
+    if not row or not verify_password(req.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    token = create_token(str(row["user_id"]), row["email"], row["name"], row["role"])
+    return {"token": token, "user": {"user_id": str(row["user_id"]), "email": row["email"], "name": row["name"], "role": row["role"]}}
+
+
+@app.get("/auth/me")
+async def auth_me(user: dict = Depends(get_current_user)):
+    return {"user_id": user["sub"], "email": user["email"], "name": user["name"], "role": user["role"]}
+
+
+@app.get("/api/v1/lots")
+async def list_lots():
+    rows = await app.state.pool.fetch("SELECT * FROM lots ORDER BY created_at DESC")
+    return [_serialize_lot(r) for r in rows]
+
+
+@app.post("/api/v1/lots")
+async def create_lot(req: CreateLotRequest, user: dict = Depends(require_role("admin"))):
+    lid = uuid.uuid4()
+    row = await app.state.pool.fetchrow(
+        """
+        INSERT INTO lots(lot_id, title, description, floor_cents, min_inc_cents, duration_s, status)
+        VALUES($1, $2, $3, $4, $5, $6, 'pending')
+        RETURNING *
+        """,
+        lid,
+        req.title.strip(),
+        req.description.strip(),
+        req.floor_cents,
+        req.min_inc_cents,
+        req.duration_s,
+    )
+    return _serialize_lot(row)
+
+
+@app.get("/api/v1/lots/{lot_id}")
+async def get_lot(lot_id: str):
+    return await get_lot_snapshot(app.state.pool, lot_id)
+
+
+@app.post("/api/v1/lots/{lot_id}/bid")
+async def bid_lot(lot_id: str, req: PlaceBidRequest, user: dict = Depends(require_role("customer", "admin"))):
+    return await place_bid(app.state.pool, lot_id, user, req)
+
+
+@app.post("/api/v1/lots/{lot_id}/{action}")
+async def control_lot(lot_id: str, action: str, user: dict = Depends(require_role("admin"))):
+    if action not in ("start", "pause", "extend", "close"):
+        raise HTTPException(status_code=404, detail="Unknown action")
+    return await admin_transition(app.state.pool, lot_id, action)
+
+
+@app.websocket("/ws/lots/{lot_id}")
+async def ws_lot(ws: WebSocket, lot_id: str):
+    await lot_hub.connect(lot_id, ws)
+    try:
+        snap = await get_lot_snapshot(app.state.pool, lot_id)
+        await ws.send_json(snap)
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        lot_hub.disconnect(lot_id, ws)
+    except Exception:
+        lot_hub.disconnect(lot_id, ws)
 
 
 _WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
