@@ -71,7 +71,7 @@ async def test_api_health_bid_stats_recommend_and_console():
             params={"publisher_id": "p3", "geo": "US", "device": "mobile_app", "hour": 20},
         )
         assert r_rec.status_code == 200
-        assert "floor" in r_rec.json() and "source" in r_rec.json()
+        assert {"floor", "source", "p_fill", "expected_revenue"} <= set(r_rec.json().keys())
 
         r_ts = await client.get("/api/v1/metrics/timeseries")
         assert r_ts.status_code == 200 and r_ts.json()[0]["t"] == "14:00"
@@ -85,3 +85,4 @@ async def test_api_health_bid_stats_recommend_and_console():
         r_con = await client.get("/console/")
         assert r_con.status_code == 200
         assert "AdPulse Console" in r_con.text
+        assert "Model outcome" in r_con.text

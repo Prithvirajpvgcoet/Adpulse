@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from . import config
 from .auction import run_auction
-from .floor import lookup as floor_lookup, lookup_with_source
+from .floor import lookup as floor_lookup, lookup_detail
 from .logger import make_logger
 from .models import BidRequest, BidResponse, BidderDetail
 
@@ -59,8 +59,7 @@ async def bid(req: BidRequest, debug: bool = False):
 
 @app.get("/recommend-floor")
 async def recommend_floor(publisher_id: str, geo: str, device: str, hour: int):
-    fl, source = lookup_with_source(publisher_id, geo, device, hour)
-    return {"floor": fl, "source": source}
+    return lookup_detail(publisher_id, geo, device, hour)
 
 
 @app.get("/stats")

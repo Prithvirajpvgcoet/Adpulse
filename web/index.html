@@ -89,6 +89,13 @@ select,input[type="number"],input[type="file"]{padding:6px 9px;border:1px solid 
 .floors-wrap{max-width:660px;padding-top:16px}
 .bar-cell{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .p99-bar{height:8px;background:var(--accent);border-radius:2px;display:inline-block}
+.admin-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start;padding-top:16px}
+.model-box{position:sticky;top:20px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);padding:16px}
+.model-box h2{font-family:var(--serif);font-size:18px;font-weight:600;margin:0 0 4px}
+.mb-sec{padding:10px 0;border-bottom:1px solid var(--line)}
+.mb-sec:last-child{border-bottom:0;padding-bottom:0}
+.mb-title{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin-bottom:6px}
+.mb-row{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;font-variant-numeric:tabular-nums}
 @media (max-width:860px){
   .shell{grid-template-columns:1fr}
   .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:14px 16px}
@@ -98,7 +105,8 @@ select,input[type="number"],input[type="file"]{padding:6px 9px;border:1px solid 
   .nav-item{width:auto;margin:0}
   .main{padding:18px 16px 36px}
   .figures{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .charts-2{grid-template-columns:1fr}
+  .charts-2,.admin-grid{grid-template-columns:1fr}
+  .model-box{position:static}
   .wf-row{grid-template-columns:36px 1fr 96px;gap:8px}
   .wf-axis{grid-template-columns:36px 1fr 96px}
 }
@@ -120,6 +128,7 @@ select,input[type="number"],input[type="file"]{padding:6px 9px;border:1px solid 
           <div class="nav-label">Tools</div>
           <a class="nav-item" href="#inspector" data-route="inspector">Bid inspector</a>
           <a class="nav-item" href="#floors" data-route="floors">Floors</a>
+          <a class="nav-item" href="#admin" data-route="admin">Run auctions</a>
         </div>
         <div class="nav-group">
           <div class="nav-label">System</div>
@@ -757,6 +766,172 @@ const VIEWS = {
     renderTable();
     await renderStats();
     perfTimer = setInterval(() => { if (!document.hidden) renderStats(); }, 5000);
+  },
+
+  async admin(root) {
+    document.getElementById('page-title').textContent = 'Run auctions';
+    document.getElementById('page-sub').textContent = 'Conduct a batch of auctions for a segment while watching the ML floor-price model outcome beside live results.';
+
+    const estCurve = (pub, geo, dev, hr, fl) => {
+      const pubIdx = Math.max(1, parseInt(pub.slice(1), 10) || 1);
+      const mult = GEO_M[geo] * DEV_M[dev] * (hr >= 18 && hr <= 22 ? 1.25 : 1.0) * (0.8 + 0.05 * (pubIdx - 1));
+      const pFill = clamp(1 / (1 + Math.exp((fl - 1.15 * mult) / (0.35 * mult))), 0.01, 0.99);
+      const expPrice = Math.max(fl, 0.9 * mult);
+      return {pFill, expRev: pFill * expPrice};
+    };
+
+    root.innerHTML = `
+      <div class="admin-grid">
+        <div>
+          <form id="adm-form" class="toolbar" style="padding-top:0">
+            <div class="field"><label for="adm-pub">Publisher</label><select id="adm-pub">${PUBS.map(([id, n]) => `<option value="${id}" ${id === 'p3' ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+            <div class="field"><label for="adm-geo">Country</label><select id="adm-geo">${GEOS.map(g => `<option value="${g}">${g}</option>`).join('')}</select></div>
+            <div class="field"><label for="adm-dev">Device</label><select id="adm-dev">${DEVS.map(d => `<option value="${d}" ${d === 'mobile_app' ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
+            <div class="field"><label for="adm-hr">Hour</label><input id="adm-hr" type="number" min="0" max="23" value="20" style="width:70px"></div>
+            <div class="field"><label for="adm-fl">Floor ($)</label><input id="adm-fl" type="number" min="0" step="0.05" value="1.00" style="width:82px"></div>
+            <div class="field"><label for="adm-n">Auctions</label><input id="adm-n" type="number" min="1" max="500" value="60" style="width:78px"></div>
+            <button id="adm-run" class="btn" type="submit">Run</button>
+            <button id="adm-use-rec" class="btn sec" type="button">Use recommended floor</button>
+          </form>
+          <div id="adm-log" style="margin-top:14px">
+            <p class="muted">Press <b>Run</b> to send auctions and compare live outcomes against the model.</p>
+          </div>
+        </div>
+        <aside class="model-box" aria-live="polite" id="model-box"></aside>
+      </div>`;
+
+    let rec = {floor: 1.45, source: 'sample', p_fill: null, expected_revenue: null};
+    let stats = {sent: 0, filled: 0, rev: 0, rows: []};
+    let running = false;
+
+    const renderBox = () => {
+      const pub = document.getElementById('adm-pub').value;
+      const geo = document.getElementById('adm-geo').value;
+      const dev = document.getElementById('adm-dev').value;
+      const hr = clamp(parseInt(document.getElementById('adm-hr').value || '20', 10), 0, 23);
+      const adminFloor = +document.getElementById('adm-fl').value || 0;
+
+      const recEst = estCurve(pub, geo, dev, hr, rec.floor);
+      const hasModelNums = rec.p_fill !== null && rec.p_fill !== undefined && rec.expected_revenue !== null && rec.expected_revenue !== undefined;
+      const recFill = hasModelNums ? +rec.p_fill : recEst.pFill;
+      const recRev = hasModelNums ? +rec.expected_revenue : recEst.expRev;
+
+      const admEst = estCurve(pub, geo, dev, hr, adminFloor);
+      const diffPct = admEst.expRev > 0 ? ((recRev - admEst.expRev) / admEst.expRev) * 100 : 0;
+      const diffNote = Math.abs(adminFloor - rec.floor) < 0.03
+        ? 'Your floor matches the model recommendation.'
+        : `Switching to ${fmtMoney(rec.floor)} is estimated at ${diffPct >= 0 ? '+' : ''}${diffPct.toFixed(1)}% expected revenue per auction.`;
+
+      let liveHtml = '<div class="muted">No auctions run yet in this batch.</div>';
+      if (stats.sent > 0) {
+        const obsFill = stats.filled / stats.sent;
+        const obsRev = stats.rev / stats.sent;
+        const gap = obsRev - admEst.expRev;
+        let gapNote = '';
+        if (stats.sent < 20) gapNote = `Too few auctions (${stats.sent}) to judge variance yet.`;
+        else if (Math.abs(gap) <= Math.max(0.15, admEst.expRev * 0.25)) gapNote = 'Within normal sampling variation for this batch size.';
+        else gapNote = 'Larger than usual gap from expected revenue — worth checking bidder timeouts or floor.';
+        liveHtml = `
+          <div class="mb-row"><span>Auctions sent</span><b>${stats.sent}</b></div>
+          <div class="mb-row"><span>Observed fill rate</span><b>${fmtPct(obsFill)} <span class="muted">(exp ${fmtPct(admEst.pFill)})</span></b></div>
+          <div class="mb-row"><span>Observed rev / auction</span><b>${fmtMoney(obsRev)} <span class="muted">(exp ${fmtMoney(admEst.expRev)})</span></b></div>
+          <div class="muted" style="margin-top:6px">${esc(gapNote)}</div>`;
+      }
+
+      document.getElementById('model-box').innerHTML = `
+        <h2>Model outcome</h2>
+        <div class="muted">${hasModelNums ? 'Loaded from /recommend-floor model table' : 'Estimated locally from simulator multipliers'} (${esc(rec.source || 'default')}).</div>
+        <div class="mb-sec">
+          <div class="mb-title">Model recommendation</div>
+          <div class="mb-row"><span>Recommended floor</span><b>${fmtMoney(rec.floor)}</b></div>
+          <div class="mb-row"><span>Expected fill rate</span><b>${fmtPct(recFill)}</b></div>
+          <div class="mb-row"><span>Expected rev / auction</span><b>${fmtMoney(recRev)}</b></div>
+        </div>
+        <div class="mb-sec">
+          <div class="mb-title">Your floor (${fmtMoney(adminFloor)})</div>
+          <div class="mb-row"><span>Expected fill rate</span><b>${fmtPct(admEst.pFill)}</b></div>
+          <div class="mb-row"><span>Expected rev / auction</span><b>${fmtMoney(admEst.expRev)}</b></div>
+          <div class="muted" style="margin-top:6px">${esc(diffNote)}</div>
+        </div>
+        <div class="mb-sec">
+          <div class="mb-title">Live result so far</div>
+          ${liveHtml}
+        </div>
+        <div class="mb-sec muted">No login on this page; a real deployment requires server-side admin role checks.</div>`;
+    };
+
+    const refreshRec = async () => {
+      const pub = document.getElementById('adm-pub').value;
+      const geo = document.getElementById('adm-geo').value;
+      const dev = document.getElementById('adm-dev').value;
+      const hr = clamp(parseInt(document.getElementById('adm-hr').value || '20', 10), 0, 23);
+      usingDemo = false;
+      const q = `?publisher_id=${encodeURIComponent(pub)}&geo=${encodeURIComponent(geo)}&device=${encodeURIComponent(dev)}&hour=${hr}`;
+      rec = await load(CONFIG.paths.floor + q, () => ({floor: 1.45, source: 'sample', p_fill: null, expected_revenue: null}));
+      setChip();
+      renderBox();
+    };
+
+    const renderLog = () => {
+      document.getElementById('adm-log').innerHTML = `
+        <table>
+          <thead><tr><th>#</th><th>Winner</th><th class="num">Price</th><th class="num">Latency</th></tr></thead>
+          <tbody>
+            ${stats.rows.slice(-12).reverse().map(r => `<tr><td>${r.idx}</td><td>${r.filled ? 'Bidder ' + esc(r.winner) : '<span class="muted">Unfilled</span>'}</td><td class="num">${r.filled ? fmtMoney(r.price) : '—'}</td><td class="num">${Math.round(r.lat)} ms</td></tr>`).join('')}
+          </tbody>
+        </table>`;
+    };
+
+    ['adm-pub','adm-geo','adm-dev','adm-hr'].forEach(id => document.getElementById(id).onchange = refreshRec);
+    document.getElementById('adm-fl').oninput = renderBox;
+    document.getElementById('adm-use-rec').onclick = () => {
+      document.getElementById('adm-fl').value = (+rec.floor).toFixed(2);
+      renderBox();
+    };
+
+    document.getElementById('adm-form').onsubmit = async e => {
+      e.preventDefault();
+      if (running) return;
+      running = true;
+      const btn = document.getElementById('adm-run');
+      btn.disabled = true;
+      const n = clamp(parseInt(document.getElementById('adm-n').value || '60', 10), 1, 500);
+      const pub = document.getElementById('adm-pub').value;
+      const geo = document.getElementById('adm-geo').value;
+      const dev = document.getElementById('adm-dev').value;
+      const hr = clamp(parseInt(document.getElementById('adm-hr').value || '20', 10), 0, 23);
+      const floor = +document.getElementById('adm-fl').value || 0;
+
+      stats = {sent: 0, filled: 0, rev: 0, rows: []};
+      const r = seededRand(Date.now());
+      for (let i = 1; i <= n; i++) {
+        const body = {
+          request_id: (crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-4000-8000-' + String(Date.now() + i).slice(-12).padStart(12, '0')),
+          publisher_id: pub, geo, device: dev, hour: hr, floor
+        };
+        const resp = await load('/bid', () => {
+          const pubIdx = Math.max(1, parseInt(pub.slice(1), 10) || 1);
+          const m = GEO_M[geo] * DEV_M[dev] * (hr >= 18 && hr <= 22 ? 1.25 : 1.0) * (0.8 + 0.05 * (pubIdx - 1));
+          const bids = [
+            {name:'A', bid: r() < 0.1 ? null : +(1.0 * m * (0.7 + r() * 0.7)).toFixed(4), timed_out: r() < 0.03},
+            {name:'B', bid: r() < 0.2 ? null : +(0.9 * m * (0.7 + r() * 0.7)).toFixed(4), timed_out: r() < 0.03},
+            {name:'C', bid: r() < 0.15 ? null : +(1.1 * m * (0.7 + r() * 0.7)).toFixed(4), timed_out: r() < 0.03},
+            {name:'D', bid: r() < 0.3 ? null : +(0.8 * m * (0.7 + r() * 0.7)).toFixed(4), timed_out: r() < 0.03}
+          ];
+          const rc = resolveClient(bids, floor);
+          return {filled: rc.winner !== null, winner: rc.winner, price: rc.price, latency_ms: 22 + r() * 18};
+        }, {method: 'POST', body: JSON.stringify(body)});
+        setChip();
+        stats.sent += 1;
+        if (resp.filled) { stats.filled += 1; stats.rev += +resp.price || 0; }
+        stats.rows.push({idx: i, filled: resp.filled, winner: resp.winner, price: resp.price, lat: resp.latency_ms});
+        if (i % 5 === 0 || i === n) { renderBox(); renderLog(); }
+      }
+      btn.disabled = false;
+      running = false;
+    };
+
+    await refreshRec();
   }
 };
 

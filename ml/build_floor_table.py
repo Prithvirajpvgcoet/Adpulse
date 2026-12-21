@@ -33,22 +33,38 @@ def main():
     X["rev_s"] = X.groupby(KEYS, observed=True).rev.transform(
         lambda s: s.rolling(3, center=True, min_periods=1).mean()
     )
-    best = X.loc[X.groupby(KEYS, observed=True).rev_s.idxmax(), KEYS + ["floor"]]
+    best = X.loc[X.groupby(KEYS, observed=True).rev_s.idxmax(), KEYS + ["floor", "p", "rev"]]
     table = {
-        f"{r.publisher_id}|{r.geo}|{r.device}|{r.hour}": float(r.floor)
+        f"{r.publisher_id}|{r.geo}|{r.device}|{r.hour}": {
+            "floor": float(r.floor),
+            "p_fill": round(float(r.p), 4),
+            "expected_revenue": round(float(r.rev), 4),
+        }
         for r in best.itertuples()
     }
 
-    by_gd = X.groupby(["geo", "device", "floor"], observed=True).rev.mean().reset_index()
+    by_gd = X.groupby(["geo", "device", "floor"], observed=True)[["p", "rev"]].mean().reset_index()
     gd = by_gd.loc[by_gd.groupby(["geo", "device"], observed=True).rev.idxmax()]
-    table.update({f"{r.geo}|{r.device}": float(r.floor) for r in gd.itertuples()})
+    table.update({
+        f"{r.geo}|{r.device}": {
+            "floor": float(r.floor),
+            "p_fill": round(float(r.p), 4),
+            "expected_revenue": round(float(r.rev), 4),
+        }
+        for r in gd.itertuples()
+    })
 
-    glob = X.groupby("floor").rev.mean().idxmax()
-    table["*"] = float(glob)
+    by_glob = X.groupby("floor")[["p", "rev"]].mean()
+    glob_floor = float(by_glob["rev"].idxmax())
+    table["*"] = {
+        "floor": glob_floor,
+        "p_fill": round(float(by_glob.loc[glob_floor, "p"]), 4),
+        "expected_revenue": round(float(by_glob.loc[glob_floor, "rev"]), 4),
+    }
 
     with open("ml/floor_table.json", "w") as f:
         json.dump(table, f)
-    print(len(table), "entries; global default", glob)
+    print(len(table), "entries; global default", glob_floor)
 
 
 if __name__ == "__main__":
