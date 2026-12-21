@@ -48,8 +48,10 @@ export async function renderFloors(root) {
       ],
       ariaLabel: 'Expected revenue per auction by floor'
     });
+    const hasModel = rec.p_fill !== null && rec.p_fill !== undefined && rec.expected_revenue !== null && rec.expected_revenue !== undefined;
     document.getElementById('fl-sum').innerHTML = `
       <div><b>Recommended floor: ${fmtMoney(rec.floor)}</b> <span class="muted">(source: ${esc(rec.source || 'model')})</span></div>
+      ${hasModel ? `<div class="muted" style="margin-top:4px">Model expected fill rate: <b>${(rec.p_fill * 100).toFixed(1)}%</b> · expected revenue/auction: <b>${fmtMoney(rec.expected_revenue)}</b>.</div>` : ''}
       <div class="muted" style="margin-top:4px">Curve is estimated locally from the simulator's bid multipliers across the 0.10–3.00 training grid.</div>`;
   };
   ['fl-pub','fl-geo','fl-dev','fl-hr'].forEach(id => document.getElementById(id).onchange = update);

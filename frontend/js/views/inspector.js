@@ -18,7 +18,8 @@ export async function renderInspector(root) {
       <div class="field"><label for="fl">Floor ($)</label><input id="fl" type="number" min="0" step="0.05" value="1.00" style="width:86px"></div>
       <button id="send" class="btn" type="submit">Run auction</button>
     </form>
-    <div id="ins-out"></div>`;
+    <div id="ins-out"></div>
+    <div id="ins-recent" class="section"></div>`;
 
   const drawWaterfall = (resp, floor, extraNote = '') => {
     const hasDebug = Array.isArray(resp.bidders);
@@ -82,10 +83,7 @@ export async function renderInspector(root) {
     drawWaterfall(resp, floor);
   };
 
-  document.getElementById('ins-lookup').onsubmit = async e => {
-    e.preventDefault();
-    const rid = document.getElementById('ins-rid').value.trim();
-    if (!rid) return;
+  const loadStored = async rid => {
     try {
       state.usingDemo = false;
       const resp = await api(`/api/v1/requests/${encodeURIComponent(rid)}`);
@@ -96,6 +94,48 @@ export async function renderInspector(root) {
     }
   };
 
+  const loadRecent = async () => {
+    const host = document.getElementById('ins-recent');
+    try {
+      const rows = await api('/api/v1/requests?limit=8');
+      if (!rows.length) { host.innerHTML = '<p class="muted">No stored auctions in PostgreSQL yet.</p>'; return; }
+      host.innerHTML = `
+        <h2 class="section-h">Recent logged auctions</h2>
+        <table>
+          <thead><tr><th>Run</th><th>Segment</th><th>Winner</th><th class="num">Price</th><th></th></tr></thead>
+          <tbody>
+            ${rows.map(r => `<tr>
+              <td>${esc(r.run_tag)}</td>
+              <td class="muted">${esc(r.publisher_id)} · ${esc(r.geo)} · ${esc(r.device)}</td>
+              <td>${r.filled ? esc(r.winner) : '<span class="muted">Unfilled</span>'}</td>
+              <td class="num">${r.filled ? fmtMoney(r.price) : '—'}</td>
+              <td><button class="btn sec" data-rid="${esc(r.request_id)}" type="button" style="padding:3px 8px;font-size:12px">Inspect</button></td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+      host.querySelectorAll('button[data-rid]').forEach(b => {
+        b.onclick = () => {
+          document.getElementById('ins-rid').value = b.dataset.rid;
+          loadStored(b.dataset.rid);
+        };
+      });
+    } catch { host.innerHTML = ''; }
+  };
+
+  document.getElementById('ins-lookup').onsubmit = async e => {
+    e.preventDefault();
+    const rid = document.getElementById('ins-rid').value.trim();
+    if (rid) await loadStored(rid);
+  };
+
   document.getElementById('ins-form').onsubmit = e => { e.preventDefault(); run(); };
-  await run();
+  const preRid = sessionStorage.getItem('adpulse_inspect_rid');
+  if (preRid) {
+    sessionStorage.removeItem('adpulse_inspect_rid');
+    document.getElementById('ins-rid').value = preRid;
+    await loadStored(preRid);
+  } else {
+    await run();
+  }
+  await loadRecent();
 }

@@ -116,10 +116,12 @@ export async function renderAdmin(root) {
             <td class="num">${l.high_bid_cents !== null ? fmtMoney(l.high_bid_cents / 100) : fmtMoney(l.floor_cents / 100) + ' (floor)'}</td>
             <td>${esc(l.high_bidder_name || '—')}</td>
             <td>
-              <button class="btn sec" data-act="start" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Start</button>
-              <button class="btn sec" data-act="pause" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Pause</button>
-              <button class="btn sec" data-act="extend" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">+30s</button>
-              <button class="btn sec" data-act="close" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Close</button>
+              ${l.status === 'closed'
+                ? `<button class="btn sec" data-inspect="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Inspect</button>`
+                : `<button class="btn sec" data-act="start" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Start</button>
+                   <button class="btn sec" data-act="pause" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Pause</button>
+                   <button class="btn sec" data-act="extend" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">+30s</button>
+                   <button class="btn sec" data-act="close" data-id="${esc(l.lot_id)}" type="button" style="padding:3px 8px;font-size:12px">Close</button>`}
             </td>
           </tr>`).join('') || '<tr><td colspan="6" class="muted">No lots yet.</td></tr>'}
         </tbody>
@@ -143,6 +145,12 @@ export async function renderAdmin(root) {
           await api(`/api/v1/lots/${b.dataset.id}/${b.dataset.act}`, {method: 'POST'});
           renderAdminLots();
         } catch (err) { document.getElementById('adm-lot-err').textContent = err.message; }
+      };
+    });
+    host.querySelectorAll('button[data-inspect]').forEach(b => {
+      b.onclick = () => {
+        sessionStorage.setItem('adpulse_inspect_rid', b.dataset.inspect);
+        location.hash = '#inspector';
       };
     });
   };
@@ -173,4 +181,5 @@ export async function renderAdmin(root) {
 
   await refreshRec();
   await renderAdminLots();
+  state.perfTimer = setInterval(() => { if (!document.hidden) renderAdminLots(); }, 3000);
 }

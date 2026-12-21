@@ -5,7 +5,7 @@ router = APIRouter(prefix="/api/v1", tags=["analytics"])
 
 
 @router.get("/metrics/timeseries")
-async def timeseries(request: Request, run_tag: str | None = None, minutes: int = 60):
+async def timeseries(request: Request, run_tag: str | None = None, minutes: int = 1440):
     rows = await request.app.state.pool.fetch(
         """
         SELECT to_char(date_trunc('minute', ts), 'HH24:MI') AS t,
@@ -53,6 +53,20 @@ async def alerts(request: Request, run_tag: str | None = None):
         run_tag,
     )
     return [dict(r) for r in rows]
+
+
+@router.get("/requests")
+async def recent_requests(request: Request, limit: int = 8):
+    rows = await request.app.state.pool.fetch(
+        """
+        SELECT request_id::text, run_tag, ts, publisher_id, geo, device,
+               floor, winner, clearing_price AS price, filled, latency_ms
+        FROM auctions
+        ORDER BY ts DESC LIMIT $1
+        """,
+        max(1, min(limit, 50)),
+    )
+    return [{**dict(r), "ts": r["ts"].isoformat()} for r in rows]
 
 
 @router.get("/requests/{request_id}")

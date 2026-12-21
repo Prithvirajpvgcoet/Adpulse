@@ -113,6 +113,8 @@ async def test_request_lookup_compare_and_audit_endpoints():
             }
 
         async def fetch(self, sql, *args):
+            if "FROM auctions" in sql and "ORDER BY ts DESC" in sql:
+                return [{"request_id": "00000000-0000-4000-8000-000000000555", "run_tag": "live", "ts": dt.datetime(2026, 12, 21, 10, 0, tzinfo=dt.timezone.utc), "publisher_id": "p8", "geo": "US", "device": "ctv", "floor": 2.15, "winner": "Alice", "price": 2.5, "filled": True, "latency_ms": 0.0}]
             if "FROM bids" in sql:
                 return [{"name": "A", "bid": 1.5, "latency_ms": 18.0, "timed_out": False}]
             if "GROUP BY run_tag" in sql:
@@ -125,6 +127,9 @@ async def test_request_lookup_compare_and_audit_endpoints():
     app.state.pool = LookupPool()
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_list = await client.get("/api/v1/requests?limit=5")
+        assert r_list.status_code == 200 and r_list.json()[0]["run_tag"] == "live"
+
         r_req = await client.get("/api/v1/requests/00000000-0000-4000-8000-000000000555")
         assert r_req.status_code == 200
         assert r_req.json()["winner"] == "C" and len(r_req.json()["bidders"]) == 1
