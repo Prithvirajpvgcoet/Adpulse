@@ -11,8 +11,16 @@ class BidRequest(BaseModel):
     floor: Optional[float] = Field(default=None, ge=0)
 
 
+class BidderDetail(BaseModel):
+    name: str
+    bid: Optional[float]
+    latency_ms: float
+    timed_out: bool
+
+
 class BidResponse(BaseModel):
     filled: bool
     winner: Optional[str]
     price: Optional[float]
     latency_ms: float
+    bidders: Optional[list[BidderDetail]] = None

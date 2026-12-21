@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdPulse Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#FAF8F4; --card:#FFFFFF; --ink:#1C1B19; --muted:#635E56; --line:#E6E1D8; --soft:#F2EFE9;
+  --accent:#1F4E79; --accent-soft:#E4ECF4;
+  --good:#2F6B4F; --bad:#A33A2B; --warn:#8F6410;
+  --serif:"Source Serif 4",Georgia,serif; --sans:Inter,system-ui,-apple-system,sans-serif; --radius:6px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --paper:#161513; --card:#1F1D1A; --ink:#F3EFEA; --muted:#ABA49B; --line:#2F2C27; --soft:#272420;
+    --accent:#73A8DC; --accent-soft:#1D2E40;
+    --good:#5BB386; --bad:#E27263; --warn:#E2B34B;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.shell{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;padding:22px 16px;border-right:1px solid var(--line);background:var(--paper);display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.brand-title{font-family:var(--serif);font-size:18px;font-weight:600;display:flex;align-items:center;gap:6px;letter-spacing:-0.01em}
+.brand-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);display:inline-block}
+.brand-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.nav-group{margin-top:20px}
+.nav-label{font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);padding:0 10px;margin-bottom:6px}
+.nav-item{display:block;width:100%;text-align:left;padding:7px 10px;border-radius:var(--radius);color:var(--ink);text-decoration:none;font-size:13.5px;font-weight:500;margin-bottom:2px;border:0;background:transparent;cursor:pointer}
+.nav-item:hover{background:var(--soft)}
+.nav-item[aria-current="page"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.side-foot{border-top:1px solid var(--line);padding-top:14px;font-size:12px}
+.side-foot label{display:block;color:var(--muted);margin-bottom:4px;font-weight:500}
+.side-foot input[type="text"]{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);color:var(--ink);font-family:var(--sans);font-size:12.5px}
+.check-row{display:flex;align-items:center;gap:7px;margin-top:10px;color:var(--muted);cursor:pointer}
+.main{padding:26px 34px 48px;max-width:1120px;width:100%}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+h1{font-family:var(--serif);font-size:26px;font-weight:600;margin:0;line-height:1.2;letter-spacing:-0.01em}
+.subtitle{margin:4px 0 0;color:var(--muted);font-size:13.5px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--card);white-space:nowrap}
+.chip.demo{color:var(--warn);border-color:var(--warn)}
+.chip.live{color:var(--good);border-color:var(--good)}
+.figures{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:18px;padding:18px 0;border-bottom:1px solid var(--line)}
+.figure .lbl{font-size:12px;color:var(--muted)}
+.figure b{display:block;font-size:22px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+.figure .delta{font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.delta.up{color:var(--good)} .delta.down{color:var(--bad)}
+.charts-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;padding:20px 0;border-bottom:1px solid var(--line)}
+.chart-box h2,.section-h{font-size:13.5px;font-weight:600;margin:0 0 8px;color:var(--ink)}
+.svg-wrap{position:relative;width:100%}
+.svg-wrap svg{width:100%;height:auto;display:block}
+.tooltip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:4px 8px;font-size:12px;font-variant-numeric:tabular-nums;display:none;white-space:nowrap;z-index:5}
+.section{padding:18px 0;border-bottom:1px solid var(--line)}
+.section:last-child{border-bottom:0}
+.note-row{display:grid;grid-template-columns:56px 1fr;gap:12px;padding:6px 0;font-size:13.5px}
+.note-t{color:var(--muted);font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}
+th{font-size:12px;font-weight:600;color:var(--muted);user-select:none}
+th.sort{cursor:pointer}
+th.sort:hover{color:var(--ink)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;padding:16px 0;border-bottom:1px solid var(--line)}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:12px;color:var(--muted);font-weight:500}
+select,input[type="number"],input[type="file"]{padding:6px 9px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);color:var(--ink);font-family:var(--sans);font-size:13px}
+.btn{padding:7px 14px;border-radius:var(--radius);border:1px solid var(--accent);background:var(--accent);color:#fff;font-family:var(--sans);font-size:13px;font-weight:600;cursor:pointer}
+.btn.sec{background:var(--card);color:var(--ink);border-color:var(--line)}
+.btn:hover{opacity:0.92}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wf{position:relative;padding:14px 0}
+.wf-row{display:grid;grid-template-columns:52px 1fr 128px;align-items:center;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}
+.wf-name{font-weight:600}
+.wf-track{position:relative;height:18px;background:var(--soft);border-radius:3px;overflow:hidden}
+.wf-bar{height:100%;border-radius:3px}
+.wf-bar.win{background:var(--accent)}
+.wf-bar.lose{background:var(--muted);opacity:0.55}
+.wf-bar.to{background:repeating-linear-gradient(-45deg,var(--bad),var(--bad) 5px,transparent 5px,transparent 10px)}
+.wf-limit{position:absolute;top:0;bottom:0;border-left:1.5px dashed var(--bad);pointer-events:none}
+.wf-meta{text-align:right;font-size:12.5px;font-variant-numeric:tabular-nums}
+.wf-axis{display:grid;grid-template-columns:52px 1fr 128px;gap:12px;font-size:11.5px;color:var(--muted);margin-top:6px;font-variant-numeric:tabular-nums}
+.wf-ticks{display:flex;justify-content:space-between;position:relative}
+.sum{margin-top:14px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);font-size:13.5px}
+.muted{color:var(--muted);font-size:12.5px}
+.floors-wrap{max-width:660px;padding-top:16px}
+.bar-cell{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.p99-bar{height:8px;background:var(--accent);border-radius:2px;display:inline-block}
+@media (max-width:860px){
+  .shell{grid-template-columns:1fr}
+  .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:14px 16px}
+  .nav-groups{display:flex;flex-wrap:wrap;gap:4px}
+  .nav-group{margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+  .nav-label{display:none}
+  .nav-item{width:auto;margin:0}
+  .main{padding:18px 16px 36px}
+  .figures{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .charts-2{grid-template-columns:1fr}
+  .wf-row{grid-template-columns:36px 1fr 96px;gap:8px}
+  .wf-axis{grid-template-columns:36px 1fr 96px}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div>
+      <div class="brand-title">AdPulse<span class="brand-dot" aria-hidden="true"></span></div>
+      <div class="brand-sub">Auction console</div>
+      <nav class="nav-groups" aria-label="Primary">
+        <div class="nav-group">
+          <div class="nav-label">Analytics</div>
+          <a class="nav-item" href="#overview" data-route="overview">Overview</a>
+          <a class="nav-item" href="#reports" data-route="reports">Reports</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">Tools</div>
+          <a class="nav-item" href="#inspector" data-route="inspector">Bid inspector</a>
+          <a class="nav-item" href="#floors" data-route="floors">Floors</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">System</div>
+          <a class="nav-item" href="#performance" data-route="performance">Performance</a>
+        </div>
+      </nav>
+    </div>
+    <div class="side-foot">
+      <label for="api-base">API address</label>
+      <input id="api-base" type="text" spellcheck="false">
+      <label class="check-row">
+        <input id="force-demo" type="checkbox">
+        <span>Use sample data</span>
+      </label>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="head">
+      <div>
+        <h1 id="page-title">Overview</h1>
+        <p class="subtitle" id="page-sub"></p>
+      </div>
+      <div id="status-chip" class="chip demo" role="status">Sample data</div>
+    </div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<script>
+const store = {
+  get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }
+};
+
+const defaultBase = (location.origin && location.origin !== 'null') ? location.origin : 'http://localhost:8000';
+const CONFIG = {
+  apiBase: store.get('adpulse_api') || defaultBase,
+  forceDemo: store.get('adpulse_demo') === '1',
+  timeoutMs: 50,
+  paths: {
+    bid: '/bid?debug=1',
+    stats: '/stats',
+    floor: '/recommend-floor',
+    timeseries: '/api/v1/metrics/timeseries',
+    breakdown: '/api/v1/metrics/breakdown',
+    alerts: '/api/v1/alerts'
+  }
+};
+
+const PUBS = [
+  ['p1','NewsDaily'],['p2','SportsHub'],['p3','GameZone'],['p4','CookBook'],['p5','TechBlog'],
+  ['p6','CityGuide'],['p7','MemeFeed'],['p8','StreamTV'],['p9','AppNest'],['p10','QuizTime']
+];
+const GEOS = ['US','UK','DE','IN'];
+const DEVS = ['ctv','mobile_app','mobile_web','desktop'];
+const GEO_M = {US:1.6, UK:1.3, DE:1.2, IN:0.5};
+const DEV_M = {ctv:1.8, mobile_app:1.3, mobile_web:1.0, desktop:0.9};
+
+let usingDemo = false;
+let perfTimer = null;
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function setChip() {
+  const el = document.getElementById('status-chip');
+  if (usingDemo || CONFIG.forceDemo) {
+    el.className = 'chip demo';
+    el.textContent = 'Sample data';
+  } else {
+    el.className = 'chip live';
+    el.textContent = 'Live';
+  }
+}
+
+async function api(path, opts = {}) {
+  const ctl = new AbortController();
+  const id = setTimeout(() => ctl.abort(), 3500);
+  try {
+    const res = await fetch(CONFIG.apiBase.replace(/\/$/, '') + path, {
+      ...opts,
+      headers: {'Content-Type': 'application/json', ...(opts.headers || {})},
+      signal: ctl.signal
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+async function load(path, demoFn, opts) {
+  if (!CONFIG.forceDemo) {
+    try {
+      return await api(path, opts);
+    } catch (e) { /* fall through to sample data */ }
+  }
+  usingDemo = true;
+  return demoFn();
+}
+
+function fmtMoney(v) { return '$' + Number(v || 0).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function fmtPct(v) { return (Number(v || 0) * 100).toFixed(1) + '%'; }
+function fmtInt(v) { return Math.round(Number(v || 0)).toLocaleString(); }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function seededRand(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+function demoTimeseries() {
+  const r = seededRand(42);
+  const out = [];
+  for (let i = 0; i < 60; i++) {
+    const hh = String(14 + Math.floor(i / 60)).padStart(2, '0');
+    const mm = String(i % 60).padStart(2, '0');
+    const drop = (i >= 40 && i <= 43);
+    const fill = drop ? 0.50 + r() * 0.02 : 0.62 + (r() - 0.5) * 0.05;
+    const req = 880 + Math.round((r() - 0.5) * 90);
+    const rev = req * fill * (0.92 + r() * 0.08);
+    const p99 = 52 + Math.round(r() * 8);
+    out.push({t: `${hh}:${mm}`, req, fill: +fill.toFixed(4), rev: +rev.toFixed(2), p99});
+  }
+  return out;
+}
+
+function demoBreakdown() {
+  const r = seededRand(7);
+  const rows = [];
+  for (const [pid, pname] of PUBS) {
+    for (const geo of GEOS) {
+      for (const dev of DEVS) {
+        const auc = 150 + Math.round(r() * 320);
+        const fill = clamp(0.45 + 0.1 * GEO_M[geo] + (r() - 0.5) * 0.1, 0.25, 0.88);
+        const filled = Math.round(auc * fill);
+        const rev = +(filled * (0.65 + 0.35 * GEO_M[geo] * DEV_M[dev] * 0.6)).toFixed(2);
+        rows.push({publisher: pname, publisher_id: pid, geo, device: dev, auctions: auc, filled, fill: filled / auc, revenue: rev});
+      }
+    }
+  }
+  return rows;
+}
+
+function demoAlerts() {
+  return [
+    {bidder: 'A', timeout_rate: 0.028},
+    {bidder: 'B', timeout_rate: 0.031},
+    {bidder: 'C', timeout_rate: 0.029},
+    {bidder: 'D', timeout_rate: 0.062}
+  ];
+}
+
+function demoStats() {
+  return {mode: 'batched', queue_depth: 0, dropped: 0, written: 20000, failed: 0};
+}
+
+function lineChart(host, pts, opts = {}) {
+  const W = 600, H = 170, P = {l: 46, r: 16, t: 14, b: 24};
+  const n = pts.length;
+  const fmt = opts.fmt || (v => v.toFixed(1));
+  const color = opts.color || 'var(--accent)';
+  const vals = pts.map(p => p.y);
+  let lo = opts.min !== undefined ? opts.min : Math.min(...vals, 0);
+  let hi = opts.max !== undefined ? opts.max : Math.max(...vals, 1);
+  if (hi <= lo) hi = lo + 1;
+  const X = i => n < 2 ? (P.l + W - P.r) / 2 : P.l + (W - P.l - P.r) * i / (n - 1);
+  const Y = v => P.t + (H - P.t - P.b) * (1 - (v - lo) / (hi - lo));
+
+  const ticks = [lo, lo + (hi - lo) / 3, lo + 2 * (hi - lo) / 3, hi];
+  const grid = ticks.map(t => {
+    const y = Y(t).toFixed(1);
+    return `<line x1="${P.l}" y1="${y}" x2="${W - P.r}" y2="${y}" stroke="var(--line)" stroke-width="1"/>
+            <text x="${P.l - 6}" y="${+y + 4}" text-anchor="end" font-size="10.5" fill="var(--muted)">${esc(fmt(t))}</text>`;
+  }).join('');
+
+  const xLabels = n >= 2
+    ? [0, Math.floor((n - 1) / 2), n - 1].map(i =>
+        `<text x="${X(i).toFixed(1)}" y="${H - 5}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}" font-size="10.5" fill="var(--muted)">${esc(pts[i].x)}</text>`
+      ).join('')
+    : (n === 1 ? `<text x="${X(0).toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${esc(pts[0].x)}</text>` : '');
+
+  const d = n >= 2
+    ? pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${X(i).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ')
+    : (n === 1 ? `M${P.l},${Y(pts[0].y).toFixed(1)} L${W - P.r},${Y(pts[0].y).toFixed(1)}` : '');
+
+  const flags = (opts.flags || []).map(i =>
+    (i >= 0 && i < n) ? `<circle cx="${X(i).toFixed(1)}" cy="${Y(pts[i].y).toFixed(1)}" r="3.5" fill="var(--bad)"/>` : ''
+  ).join('');
+
+  const marks = (opts.marks || []).map(m => {
+    const x = X(m.i).toFixed(1);
+    const dash = m.dash ? 'stroke-dasharray="4 3"' : '';
+    return `<line x1="${x}" y1="${P.t}" x2="${x}" y2="${H - P.b}" stroke="${m.color || 'var(--muted)'}" stroke-width="1.5" ${dash}/>
+            <text x="${+x + 4}" y="${P.t + 11}" font-size="10.5" font-weight="600" fill="${m.color || 'var(--muted)'}">${esc(m.label)}</text>`;
+  }).join('');
+
+  host.innerHTML = `<div class="svg-wrap">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.ariaLabel || 'Line chart')}">
+      ${grid}${xLabels}${marks}
+      <path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${flags}
+      <line class="h-line" x1="0" y1="${P.t}" x2="0" y2="${H - P.b}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 2" visibility="hidden"/>
+      <circle class="h-dot" cx="0" cy="0" r="3.5" fill="${color}" visibility="hidden"/>
+    </svg>
+    <div class="tooltip"></div>
+  </div>`;
+
+  if (n === 0) return;
+  const svg = host.querySelector('svg');
+  const hLine = host.querySelector('.h-line');
+  const hDot = host.querySelector('.h-dot');
+  const tip = host.querySelector('.tooltip');
+  svg.addEventListener('mousemove', ev => {
+    const rect = svg.getBoundingClientRect();
+    const x = (ev.clientX - rect.left) * (W / rect.width);
+    const i = n < 2 ? 0 : clamp(Math.round((x - P.l) / (W - P.l - P.r) * (n - 1)), 0, n - 1);
+    const cx = X(i), cy = Y(pts[i].y);
+    hLine.setAttribute('x1', cx); hLine.setAttribute('x2', cx); hLine.setAttribute('visibility', 'visible');
+    hDot.setAttribute('cx', cx); hDot.setAttribute('cy', cy); hDot.setAttribute('visibility', 'visible');
+    tip.textContent = `${pts[i].x}: ${fmt(pts[i].y)}`;
+    tip.style.display = 'block';
+    tip.style.left = Math.min(rect.width - 110, Math.max(4, (cx / W) * rect.width + 8)) + 'px';
+    tip.style.top = '6px';
+  });
+  svg.addEventListener('mouseleave', () => {
+    hLine.setAttribute('visibility', 'hidden');
+    hDot.setAttribute('visibility', 'hidden');
+    tip.style.display = 'none';
+  });
+}
+
+function resolveClient(bidders, floor) {
+  const valid = bidders.filter(b => !b.timed_out && b.bid !== null && b.bid >= floor)
+    .sort((a, b) => (b.bid - a.bid) || a.name.localeCompare(b.name));
+  if (!valid.length) return {winner: null, price: null, reason: 'No valid bids at or above floor.'};
+  if (valid.length === 1) return {winner: valid[0].name, price: +floor.toFixed(4), reason: `Single valid bid; winner pays the floor (${fmtMoney(floor)}).`};
+  const second = valid[1].bid;
+  const base = Math.max(second, floor);
+  const price = +Math.min(valid[0].bid, base + 0.01).toFixed(4);
+  return {winner: valid[0].name, price, reason: `Second-highest valid bid is ${fmtMoney(second)}. Winner pays max(second, floor) + $0.01, capped at own bid (${fmtMoney(price)}).`};
+}
+
+const VIEWS = {
+  async overview(root) {
+    document.getElementById('page-title').textContent = 'Overview';
+    document.getElementById('page-sub').textContent = 'How the last hour went: revenue, how many auctions were filled, and anything that changed sharply.';
+    const [tsRaw, bdRaw, alRaw] = await Promise.all([
+      load(CONFIG.paths.timeseries, demoTimeseries),
+      load(CONFIG.paths.breakdown, demoBreakdown),
+      load(CONFIG.paths.alerts, demoAlerts)
+    ]);
+    const ts = Array.isArray(tsRaw) ? tsRaw : [];
+    const bd = Array.isArray(bdRaw) ? bdRaw : [];
+    const al = Array.isArray(alRaw) ? alRaw : [];
+
+    let rev = 0, reqs = 0, filled = 0;
+    for (const r of ts) { rev += +r.rev || 0; reqs += +r.req || 0; filled += (+r.req || 0) * (+r.fill || 0); }
+    const fillRate = reqs > 0 ? filled / reqs : 0;
+    const avgPrice = filled > 0 ? rev / filled : 0;
+    const last10 = ts.slice(-10);
+    const p99 = last10.length ? Math.max(...last10.map(r => +r.p99 || 0)) : 0;
+
+    const mid = Math.floor(ts.length / 2);
+    const h1 = ts.slice(0, mid), h2 = ts.slice(mid);
+    const sum = (arr, fn) => arr.reduce((a, b) => a + fn(b), 0);
+    const rev1 = sum(h1, r => +r.rev || 0), rev2 = sum(h2, r => +r.rev || 0);
+    const req1 = sum(h1, r => +r.req || 0), req2 = sum(h2, r => +r.req || 0);
+    const fil1 = req1 > 0 ? sum(h1, r => (+r.req || 0) * (+r.fill || 0)) / req1 : 0;
+    const fil2 = req2 > 0 ? sum(h2, r => (+r.req || 0) * (+r.fill || 0)) / req2 : 0;
+    const revD = rev1 > 0 ? ((rev2 - rev1) / rev1) * 100 : 0;
+    const reqD = req1 > 0 ? ((req2 - req1) / req1) * 100 : 0;
+    const filD = (fil2 - fil1) * 100;
+
+    const drops = [];
+    const flagIdx = [];
+    for (let i = 1; i < ts.length; i++) {
+      const prev = ts.slice(Math.max(0, i - 5), i);
+      const avgPrev = prev.reduce((a, b) => a + (+b.fill || 0), 0) / prev.length;
+      const deltaPts = ((+ts[i].fill || 0) - avgPrev) * 100;
+      if (deltaPts <= -10) {
+        flagIdx.push(i);
+        drops.push({t: ts[i].t, msg: `Fill rate fell from ${(avgPrev * 100).toFixed(0)}% to ${((+ts[i].fill || 0) * 100).toFixed(0)}% (${deltaPts.toFixed(0)} points).`});
+      }
+    }
+    const worstBidder = al.slice().sort((a, b) => (+b.timeout_rate || 0) - (+a.timeout_rate || 0))[0];
+
+    const pubMap = new Map();
+    for (const r of bd) {
+      const k = r.publisher_id;
+      const o = pubMap.get(k) || {publisher: r.publisher || k, auctions: 0, filled: 0, revenue: 0};
+      o.auctions += +r.auctions || 0;
+      o.filled += +r.filled || 0;
+      o.revenue += +r.revenue || 0;
+      pubMap.set(k, o);
+    }
+    const topPubs = Array.from(pubMap.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
+
+    const deltaHtml = (v, unit) => {
+      if (!ts.length) return '<div class="delta">—</div>';
+      const cls = v > 0.05 ? 'up' : v < -0.05 ? 'down' : '';
+      const sign = v > 0 ? '+' : '';
+      return `<div class="delta ${cls}">${sign}${v.toFixed(1)}${unit} vs earlier half</div>`;
+    };
+
+    root.innerHTML = `
+      <div class="figures">
+        <div class="figure"><div class="lbl">Revenue</div><b>${fmtMoney(rev)}</b>${deltaHtml(revD, '%')}</div>
+        <div class="figure"><div class="lbl">Auctions</div><b>${fmtInt(reqs)}</b>${deltaHtml(reqD, '%')}</div>
+        <div class="figure"><div class="lbl">Fill rate</div><b>${fmtPct(fillRate)}</b>${deltaHtml(filD, ' pts')}</div>
+        <div class="figure"><div class="lbl">Avg price</div><b>${fmtMoney(avgPrice)}</b><div class="delta">Revenue / filled</div></div>
+        <div class="figure"><div class="lbl">p99 latency</div><b>${Math.round(p99)} ms</b><div class="delta">Peak of last 10 min</div></div>
+      </div>
+      <div class="charts-2">
+        <div class="chart-box"><h2>Fill rate per minute (%)</h2><div id="ch-fill"></div></div>
+        <div class="chart-box"><h2>Revenue per minute</h2><div id="ch-rev"></div></div>
+      </div>
+      <div class="section">
+        <h2 class="section-h">Worth a look</h2>
+        ${drops.slice(-2).map(d => `<div class="note-row"><div class="note-t">${esc(d.t)}</div><div>${esc(d.msg)}</div></div>`).join('') || '<div class="note-row"><div class="note-t">now</div><div>No fill-rate drops of 10 points or more in this window.</div></div>'}
+        ${worstBidder ? `<div class="note-row"><div class="note-t">now</div><div>Bidder ${esc(worstBidder.bidder)} timed out on ${fmtPct(worstBidder.timeout_rate)} of calls, the most of any bidder.</div></div>` : ''}
+      </div>
+      <div class="section">
+        <h2 class="section-h">Top publishers</h2>
+        <table>
+          <thead><tr><th>Publisher</th><th class="num">Auctions</th><th class="num">Fill rate</th><th class="num">Revenue</th></tr></thead>
+          <tbody>
+            ${topPubs.map(p => `<tr><td>${esc(p.publisher)}</td><td class="num">${fmtInt(p.auctions)}</td><td class="num">${fmtPct(p.auctions ? p.filled / p.auctions : 0)}</td><td class="num">${fmtMoney(p.revenue)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No rows yet.</td></tr>'}
+          </tbody>
+        </table>
+      </div>`;
+
+    const fillPts = ts.map(r => ({x: r.t, y: (+r.fill || 0) * 100}));
+    const revPts = ts.map(r => ({x: r.t, y: +r.rev || 0}));
+    const fVals = fillPts.map(p => p.y);
+    const fMin = fVals.length ? Math.max(0, Math.floor(Math.min(...fVals) - 4)) : 0;
+    const fMax = fVals.length ? Math.min(100, Math.ceil(Math.max(...fVals) + 4)) : 100;
+    lineChart(document.getElementById('ch-fill'), fillPts, {min: fMin, max: fMax, fmt: v => v.toFixed(0) + '%', flags: flagIdx, ariaLabel: 'Fill rate per minute'});
+    lineChart(document.getElementById('ch-rev'), revPts, {min: 0, fmt: v => '$' + Math.round(v), ariaLabel: 'Revenue per minute'});
+  },
+
+  async reports(root) {
+    document.getElementById('page-title').textContent = 'Reports';
+    document.getElementById('page-sub').textContent = 'Auctions, weighted fill rate, revenue and average price grouped by publisher, country or device.';
+    const raw = await load(CONFIG.paths.breakdown, demoBreakdown);
+    const rows = Array.isArray(raw) ? raw : [];
+    let groupBy = 'publisher', sortCol = 'revenue', sortAsc = false;
+
+    const render = () => {
+      const m = new Map();
+      for (const r of rows) {
+        const key = groupBy === 'publisher' ? (r.publisher || r.publisher_id) : r[groupBy];
+        const o = m.get(key) || {key, auctions: 0, filled: 0, revenue: 0};
+        o.auctions += +r.auctions || 0;
+        o.filled += +r.filled || 0;
+        o.revenue += +r.revenue || 0;
+        m.set(key, o);
+      }
+      const list = Array.from(m.values()).map(o => ({
+        ...o,
+        fill: o.auctions ? o.filled / o.auctions : 0,
+        avg_price: o.filled ? o.revenue / o.filled : 0
+      }));
+      list.sort((a, b) => {
+        const va = a[sortCol], vb = b[sortCol];
+        const cmp = typeof va === 'string' ? va.localeCompare(vb) : va - vb;
+        return sortAsc ? cmp : -cmp;
+      });
+      const arrow = c => sortCol === c ? (sortAsc ? ' ▲' : ' ▼') : '';
+
+      root.innerHTML = `
+        <div class="toolbar">
+          <div class="field">
+            <label for="rep-dim">Group by</label>
+            <select id="rep-dim">
+              <option value="publisher" ${groupBy === 'publisher' ? 'selected' : ''}>Publisher</option>
+              <option value="geo" ${groupBy === 'geo' ? 'selected' : ''}>Country</option>
+              <option value="device" ${groupBy === 'device' ? 'selected' : ''}>Device</option>
+            </select>
+          </div>
+          <button id="rep-csv" class="btn sec" type="button">Export CSV</button>
+        </div>
+        <table>
+          <thead><tr>
+            <th class="sort" data-col="key">${esc(groupBy === 'geo' ? 'Country' : groupBy[0].toUpperCase() + groupBy.slice(1))}${arrow('key')}</th>
+            <th class="num sort" data-col="auctions">Auctions${arrow('auctions')}</th>
+            <th class="num sort" data-col="fill">Fill rate${arrow('fill')}</th>
+            <th class="num sort" data-col="revenue">Revenue${arrow('revenue')}</th>
+            <th class="num sort" data-col="avg_price">Avg price${arrow('avg_price')}</th>
+          </tr></thead>
+          <tbody>
+            ${list.map(r => `<tr><td>${esc(r.key)}</td><td class="num">${fmtInt(r.auctions)}</td><td class="num">${fmtPct(r.fill)}</td><td class="num">${fmtMoney(r.revenue)}</td><td class="num">${fmtMoney(r.avg_price)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No rows.</td></tr>'}
+          </tbody>
+        </table>`;
+
+      document.getElementById('rep-dim').onchange = e => { groupBy = e.target.value; render(); };
+      root.querySelectorAll('th.sort').forEach(th => {
+        th.onclick = () => {
+          const c = th.dataset.col;
+          if (sortCol === c) sortAsc = !sortAsc; else { sortCol = c; sortAsc = (c === 'key'); }
+          render();
+        };
+      });
+      document.getElementById('rep-csv').onclick = () => {
+        const hdr = [groupBy, 'auctions', 'filled', 'fill_rate', 'revenue', 'avg_price'].join(',');
+        const body = list.map(r => [`"${String(r.key).replace(/"/g, '""')}"`, r.auctions, r.filled, r.fill.toFixed(4), r.revenue.toFixed(2), r.avg_price.toFixed(4)].join(','));
+        const blob = new Blob([hdr + '\n' + body.join('\n')], {type: 'text/csv'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `adpulse-report-${groupBy}.csv`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      };
+    };
+    render();
+  },
+
+  async inspector(root) {
+    document.getElementById('page-title').textContent = 'Bid inspector';
+    document.getElementById('page-sub').textContent = 'Send one request through the auction and see how each bidder responded, who won and why the price is what it is.';
+    root.innerHTML = `
+      <form id="ins-form" class="toolbar">
+        <div class="field"><label for="ins-pub">Publisher</label><select id="ins-pub">${PUBS.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('')}</select></div>
+        <div class="field"><label for="ins-geo">Country</label><select id="ins-geo">${GEOS.map(g => `<option value="${g}">${g}</option>`).join('')}</select></div>
+        <div class="field"><label for="ins-dev">Device</label><select id="ins-dev">${DEVS.map(d => `<option value="${d}">${d}</option>`).join('')}</select></div>
+        <div class="field"><label for="ins-hr">Hour</label><input id="ins-hr" type="number" min="0" max="23" value="20" style="width:74px"></div>
+        <div class="field"><label for="fl">Floor ($)</label><input id="fl" type="number" min="0" step="0.05" value="1.00" style="width:86px"></div>
+        <button id="send" class="btn" type="submit">Run auction</button>
+      </form>
+      <div id="ins-out"></div>`;
+
+    const run = async () => {
+      const floor = +document.getElementById('fl').value || 0;
+      const body = {
+        request_id: (crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0')),
+        publisher_id: document.getElementById('ins-pub').value,
+        geo: document.getElementById('ins-geo').value,
+        device: document.getElementById('ins-dev').value,
+        hour: clamp(parseInt(document.getElementById('ins-hr').value || '20', 10), 0, 23),
+        floor
+      };
+      usingDemo = false;
+      const resp = await load(CONFIG.paths.bid, () => {
+        const m = GEO_M[body.geo] * DEV_M[body.device] * (body.hour >= 18 && body.hour <= 22 ? 1.25 : 1.0);
+        const sim = [
+          {name: 'A', bid: +(1.0 * m * 0.95).toFixed(4), latency_ms: 21.4, timed_out: false},
+          {name: 'B', bid: +(0.9 * m * 1.02).toFixed(4), latency_ms: 18.7, timed_out: false},
+          {name: 'C', bid: +(1.1 * m * 1.12).toFixed(4), latency_ms: 24.9, timed_out: false},
+          {name: 'D', bid: null, latency_ms: CONFIG.timeoutMs, timed_out: true}
+        ];
+        const rc = resolveClient(sim, floor);
+        return {filled: rc.winner !== null, winner: rc.winner, price: rc.price, latency_ms: 24.9, bidders: sim};
+      }, {method: 'POST', body: JSON.stringify(body)});
+      setChip();
+
+      const hasDebug = Array.isArray(resp.bidders);
+      const bidders = hasDebug ? resp.bidders : [];
+      const calc = resolveClient(bidders, floor);
+      const limitPct = clamp((CONFIG.timeoutMs / 100) * 100, 0, 100);
+      const rowsHtml = bidders.map(b => {
+        const pct = clamp((b.latency_ms / 100) * 100, 2, limitPct);
+        let cls = 'lose', status = '';
+        if (b.timed_out) { cls = 'to'; status = 'timed out'; }
+        else if (b.bid === null) { status = 'no bid'; }
+        else if (b.name === resp.winner) { cls = 'win'; status = `${fmtMoney(b.bid)} · winner`; }
+        else if (b.bid < floor) { status = `${fmtMoney(b.bid)} · below floor`; }
+        else { status = `${fmtMoney(b.bid)} · outbid`; }
+        return `<div class="wf-row">
+          <div class="wf-name">${esc(b.name)}</div>
+          <div class="wf-track"><div class="wf-bar ${cls}" style="width:${pct.toFixed(1)}%"></div><div class="wf-limit" style="left:${limitPct}%"></div></div>
+          <div class="wf-meta">${Math.round(b.latency_ms)} ms · ${esc(status)}</div>
+        </div>`;
+      }).join('');
+
+      const headline = resp.filled
+        ? `<b>Bidder ${esc(resp.winner)} won at ${fmtMoney(resp.price)}</b> · decided in ${Math.round(resp.latency_ms)} ms`
+        : `<b>Unfilled</b> · decided in ${Math.round(resp.latency_ms)} ms`;
+
+      document.getElementById('ins-out').innerHTML = `
+        <div class="wf">${rowsHtml || '<p class="muted">No per-bidder debug payload returned (enable ?debug=1 on /bid).</p>'}
+          <div class="wf-axis"><div></div><div class="wf-ticks"><span>0</span><span>25</span><span style="color:var(--bad)">${CONFIG.timeoutMs} ms limit</span><span>75</span><span>100</span></div><div></div></div>
+        </div>
+        <div class="sum">
+          <div>${headline}</div>
+          <div class="muted" style="margin-top:4px">${hasDebug ? esc(calc.reason) : 'Local illustration only.'}</div>
+          ${usingDemo ? '<div class="muted" style="margin-top:4px">API not reachable: local illustration of the auction rules.</div>' : ''}
+        </div>`;
+    };
+
+    document.getElementById('ins-form').onsubmit = e => { e.preventDefault(); run(); };
+    await run();
+  },
+
+  async floors(root) {
+    document.getElementById('page-title').textContent = 'Floors';
+    document.getElementById('page-sub').textContent = 'The floor is the lowest price a publisher will accept. Too low leaves money on the table; too high leaves auctions unsold.';
+    root.innerHTML = `
+      <div class="toolbar">
+        <div class="field"><label for="fl-pub">Publisher</label><select id="fl-pub">${PUBS.map(([id, n]) => `<option value="${id}" ${id === 'p3' ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+        <div class="field"><label for="fl-geo">Country</label><select id="fl-geo">${GEOS.map(g => `<option value="${g}">${g}</option>`).join('')}</select></div>
+        <div class="field"><label for="fl-dev">Device</label><select id="fl-dev">${DEVS.map(d => `<option value="${d}" ${d === 'mobile_app' ? 'selected' : ''}>${d}</option>`).join('')}</select></div>
+        <div class="field"><label for="fl-hr">Hour</label><input id="fl-hr" type="number" min="0" max="23" value="20" style="width:74px"></div>
+      </div>
+      <div class="floors-wrap">
+        <div id="ch-floor"></div>
+        <div id="fl-sum" class="sum"></div>
+      </div>`;
+
+    const update = async () => {
+      const pub = document.getElementById('fl-pub').value;
+      const geo = document.getElementById('fl-geo').value;
+      const dev = document.getElementById('fl-dev').value;
+      const hr = clamp(parseInt(document.getElementById('fl-hr').value || '20', 10), 0, 23);
+      usingDemo = false;
+      const q = `?publisher_id=${encodeURIComponent(pub)}&geo=${encodeURIComponent(geo)}&device=${encodeURIComponent(dev)}&hour=${hr}`;
+      const rec = await load(CONFIG.paths.floor + q, () => ({floor: 1.45, source: 'sample'}));
+      setChip();
+
+      const pubIdx = Math.max(1, parseInt(pub.slice(1), 10) || 1);
+      const mult = GEO_M[geo] * DEV_M[dev] * (hr >= 18 && hr <= 22 ? 1.25 : 1.0) * (0.8 + 0.05 * (pubIdx - 1));
+      const pts = [];
+      for (let f = 0.10; f <= 3.001; f += 0.05) {
+        const fl = +f.toFixed(2);
+        const pFill = 1 / (1 + Math.exp((fl - 1.15 * mult) / (0.35 * mult)));
+        const expPrice = Math.max(fl, 0.9 * mult);
+        pts.push({x: '$' + fl.toFixed(2), y: +(pFill * expPrice).toFixed(3), f: fl});
+      }
+      const idx100 = pts.findIndex(p => Math.abs(p.f - 1.0) < 0.03);
+      let idxRec = pts.findIndex(p => p.f >= (+rec.floor || 1.0) - 0.025);
+      if (idxRec < 0) idxRec = pts.length - 1;
+      lineChart(document.getElementById('ch-floor'), pts, {
+        min: 0,
+        fmt: v => '$' + v.toFixed(2),
+        marks: [
+          {i: Math.max(0, idx100), label: '$1.00', color: 'var(--muted)', dash: true},
+          {i: idxRec, label: `recommended ${fmtMoney(rec.floor)}`, color: 'var(--accent)', dash: false}
+        ],
+        ariaLabel: 'Expected revenue per auction by floor'
+      });
+      document.getElementById('fl-sum').innerHTML = `
+        <div><b>Recommended floor: ${fmtMoney(rec.floor)}</b> <span class="muted">(source: ${esc(rec.source || 'model')})</span></div>
+        <div class="muted" style="margin-top:4px">Curve is estimated locally from the simulator's bid multipliers across the 0.10–3.00 training grid.</div>`;
+    };
+    ['fl-pub','fl-geo','fl-dev','fl-hr'].forEach(id => document.getElementById(id).onchange = update);
+    await update();
+  },
+
+  async performance(root) {
+    document.getElementById('page-title').textContent = 'Performance';
+    document.getElementById('page-sub').textContent = 'Live logging queue figures and three-configuration latency ablation from benchmarks.csv.';
+    let benchRows = null;
+
+    const illustrative = [
+      {config: 'baseline', n: 19500, concurrency: 200, throughput_rps: 980, p50_ms: 82.0, p95_ms: 141.0, p99_ms: 196.0, errors: 0, fill_rate: 0.61},
+      {config: 'concurrent', n: 19500, concurrency: 200, throughput_rps: 1850, p50_ms: 28.0, p95_ms: 48.0, p99_ms: 56.0, errors: 0, fill_rate: 0.61},
+      {config: 'optimized', n: 19500, concurrency: 200, throughput_rps: 2450, p50_ms: 25.0, p95_ms: 44.0, p99_ms: 52.0, errors: 0, fill_rate: 0.61}
+    ];
+
+    const renderStats = async () => {
+      usingDemo = false;
+      const st = await load(CONFIG.paths.stats, demoStats);
+      setChip();
+      const qd = st.queue_depth !== undefined ? fmtInt(st.queue_depth) : '—';
+      const dr = st.dropped !== undefined ? fmtInt(st.dropped) : '0';
+      const el = document.getElementById('perf-stats');
+      if (el) {
+        el.innerHTML = `
+          <div class="figure"><div class="lbl">Logging mode</div><b>${esc(st.mode || '—')}</b></div>
+          <div class="figure"><div class="lbl">Queue depth</div><b>${qd}</b></div>
+          <div class="figure"><div class="lbl">Rows written</div><b>${fmtInt(st.written || 0)}</b></div>
+          <div class="figure"><div class="lbl">Dropped</div><b>${dr}</b></div>
+          <div class="figure"><div class="lbl">Failed</div><b>${fmtInt(st.failed || 0)}</b></div>`;
+      }
+    };
+
+    const renderTable = () => {
+      const list = benchRows || illustrative;
+      const maxP99 = Math.max(...list.map(r => +r.p99_ms || 1), 1);
+      document.getElementById('perf-tbl').innerHTML = `
+        <table>
+          <thead><tr><th>Config</th><th class="num">Throughput (rps)</th><th class="num">p50 (ms)</th><th class="num">p95 (ms)</th><th class="num">p99 (ms)</th><th class="num">Fill rate</th></tr></thead>
+          <tbody>
+            ${list.map(r => `<tr>
+              <td><b>${esc(r.config)}</b></td>
+              <td class="num">${fmtInt(r.throughput_rps)}</td>
+              <td class="num">${(+r.p50_ms).toFixed(1)}</td>
+              <td class="num">${(+r.p95_ms).toFixed(1)}</td>
+              <td class="num"><div class="bar-cell"><span class="p99-bar" style="width:${Math.max(4, (+r.p99_ms / maxP99) * 110).toFixed(0)}px"></span><span>${(+r.p99_ms).toFixed(1)}</span></div></td>
+              <td class="num">${fmtPct(r.fill_rate)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+        <p class="muted" style="margin-top:8px">${benchRows ? 'Showing median per configuration from loaded benchmarks.csv.' : 'Illustrative placeholder numbers shown until results/benchmarks.csv is loaded.'}</p>`;
+    };
+
+    root.innerHTML = `
+      <div id="perf-stats" class="figures"></div>
+      <div class="section">
+        <div class="toolbar" style="border-bottom:0;padding-top:0">
+          <div class="field"><label for="csv-pick">Load results/benchmarks.csv</label><input id="csv-pick" type="file" accept=".csv"></div>
+        </div>
+        <div id="perf-tbl"></div>
+      </div>`;
+
+    document.getElementById('csv-pick').onchange = async e => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const text = await f.text();
+      const lines = text.trim().split(/\r?\n/);
+      const hdr = lines[0].split(',').map(s => s.trim());
+      const byCfg = new Map();
+      for (let i = 1; i < lines.length; i++) {
+        if (!lines[i].trim()) continue;
+        const cols = lines[i].split(',');
+        const row = {};
+        hdr.forEach((h, idx) => row[h] = cols[idx]);
+        const arr = byCfg.get(row.config) || [];
+        arr.push(row);
+        byCfg.set(row.config, arr);
+      }
+      const med = arr => { const s = arr.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)] || 0; };
+      benchRows = Array.from(byCfg.entries()).map(([cfg, arr]) => ({
+        config: cfg,
+        throughput_rps: med(arr.map(r => +r.throughput_rps)),
+        p50_ms: med(arr.map(r => +r.p50_ms)),
+        p95_ms: med(arr.map(r => +r.p95_ms)),
+        p99_ms: med(arr.map(r => +r.p99_ms)),
+        fill_rate: med(arr.map(r => +r.fill_rate))
+      }));
+      renderTable();
+    };
+
+    renderTable();
+    await renderStats();
+    perfTimer = setInterval(() => { if (!document.hidden) renderStats(); }, 5000);
+  }
+};
+
+async function route() {
+  if (perfTimer) { clearInterval(perfTimer); perfTimer = null; }
+  const h = (location.hash || '#overview').replace('#', '');
+  const key = VIEWS[h] ? h : 'overview';
+  document.querySelectorAll('.nav-item').forEach(a => {
+    if (a.dataset.route === key) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  usingDemo = false;
+  await VIEWS[key](document.getElementById('view'));
+  setChip();
+}
+
+const apiInput = document.getElementById('api-base');
+const demoChk = document.getElementById('force-demo');
+apiInput.value = CONFIG.apiBase;
+demoChk.checked = CONFIG.forceDemo;
+apiInput.onchange = () => {
+  CONFIG.apiBase = apiInput.value.trim() || defaultBase;
+  store.set('adpulse_api', CONFIG.apiBase);
+  route();
+};
+demoChk.onchange = () => {
+  CONFIG.forceDemo = demoChk.checked;
+  store.set('adpulse_demo', CONFIG.forceDemo ? '1' : '0');
+  route();
+};
+
+window.addEventListener('hashchange', route);
+route();
+</script>
+</body>
+</html>

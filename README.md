@@ -30,7 +30,12 @@ flowchart LR
    $env:MODE="concurrent"; $env:LOG_MODE="batched"; $env:RUN_TAG="optimized"
    .\venv\Scripts\uvicorn.exe app.main:app --workers 1 --log-level warning
    ```
-4. **Run the load generator**:
+4. **Open the AdPulse Console** (served directly by FastAPI at `/console/`):
+   ```text
+   http://127.0.0.1:8000/console/
+   ```
+   Pages: **Overview** (metrics, SVG charts, insights), **Reports** (client-side grouping, sorting, CSV export), **Bid inspector** (`POST /bid?debug=1` waterfall + price explanation), **Floors** (`GET /recommend-floor`), and **Performance** (`GET /stats` + `results/benchmarks.csv` loader). When the backend is unreachable or **Use sample data** is checked, the console switches its status badge to `Sample data`.
+5. **Run the load generator**:
    ```powershell
    .\venv\Scripts\python.exe loadtest/loadgen.py --config optimized --n 20000 --concurrency 200
    ```
@@ -62,6 +67,8 @@ flowchart LR
 - Single machine, single worker process (`--workers 1`).
 - Closed-loop load generator (`loadtest/loadgen.py`) hides queueing delay (coordinated omission); open-loop `--rate`/`--duration` mode is included for fixed-arrival testing.
 - Hard `kill -9` on the server loses queued, unflushed rows in `BatchLogger`; graceful shutdown (`SIGINT`) flushes the queue before closing the DB pool.
+- AdPulse Console (`web/index.html`) is a single static HTML/CSS/JS page with no login, read-only reporting, and hand-drawn SVG charts.
+- In production, `/api/v1/*` and `/console/` should be gated behind authentication.
 
 ## Next Steps
 
