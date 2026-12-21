@@ -60,14 +60,8 @@ async def test_admin_lot_role_guard_and_console_views():
         assert r_adm.status_code == 200
         assert r_adm.json()["title"] == "Test Lot"
 
-        r_con = await client.get("/console/")
-        assert r_con.status_code == 200
-        assert "Sign in" in r_con.text
-
-        r_cust_html = await client.get("/console/customer.html")
-        assert r_cust_html.status_code == 200
-        assert "Live bidding" in r_cust_html.text
-
-        r_adm_js = await client.get("/console/js/views/admin.js")
-        assert r_adm_js.status_code == 200
-        assert "Live lot controls (Admin)" in r_adm_js.text
+        import os
+        fe_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
+        assert os.path.isfile(os.path.join(fe_dir, "index.html"))
+        assert os.path.isfile(os.path.join(fe_dir, "customer.html"))
+        assert os.path.isfile(os.path.join(fe_dir, "admin.html"))

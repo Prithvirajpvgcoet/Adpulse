@@ -3,8 +3,7 @@ export const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }
 };
 
-export const defaultBase =
-  (location.origin && location.origin !== 'null') ? location.origin : 'http://localhost:8000';
+export const defaultBase = 'http://localhost:8000';
 
 export const CONFIG = {
   apiBase: store.get('adpulse_api') || defaultBase,

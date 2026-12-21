@@ -1,9 +1,7 @@
 from contextlib import asynccontextmanager
-import os
 import asyncpg
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 from . import config
 from .auth import ensure_seed_users
 from .logger import make_logger
@@ -24,10 +22,16 @@ async def lifespan(app: FastAPI):
     await pool.close()
 
 
-app = FastAPI(title="AdPulse", lifespan=lifespan)
+app = FastAPI(title="AdPulse REST API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500", "null"],
+    allow_origins=[
+        "http://localhost:5500",
+        "http://127.0.0.1:5500",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "null",
+    ],
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"],
 )
@@ -37,7 +41,3 @@ app.include_router(bidding.router)
 app.include_router(analytics.router)
 app.include_router(lots.router)
 app.include_router(admin.router)
-
-_WEB_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "web")
-if os.path.isdir(_WEB_DIR):
-    app.mount("/console", StaticFiles(directory=_WEB_DIR, html=True), name="console")

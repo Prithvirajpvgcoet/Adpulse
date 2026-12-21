@@ -82,25 +82,12 @@ async def test_api_health_bid_stats_recommend_and_console():
         r_al = await client.get("/api/v1/alerts")
         assert r_al.status_code == 200 and r_al.json()[0]["bidder"] == "A"
 
-        r_con = await client.get("/console/")
-        assert r_con.status_code == 200
-        assert "AdPulse — Sign in" in r_con.text
-        assert "js/login.js" in r_con.text
-
-        r_cust_page = await client.get("/console/customer.html")
-        assert r_cust_page.status_code == 200
-        assert "Customer bidding portal" in r_cust_page.text
-        assert "Run auctions" not in r_cust_page.text
-
-        r_adm_page = await client.get("/console/admin.html")
-        assert r_adm_page.status_code == 200
-        assert "Admin console" in r_adm_page.text
-
-        r_css = await client.get("/console/css/styles.css")
-        assert r_css.status_code == 200 and "--accent" in r_css.text
-
-        r_adm_js = await client.get("/console/js/views/admin.js")
-        assert r_adm_js.status_code == 200 and "Model outcome" in r_adm_js.text
+        r_cors = await client.options(
+            "/health",
+            headers={"Origin": "http://localhost:5500", "Access-Control-Request-Method": "GET"},
+        )
+        assert r_cors.status_code == 200
+        assert r_cors.headers.get("access-control-allow-origin") == "http://localhost:5500"
 
 
 @pytest.mark.asyncio
