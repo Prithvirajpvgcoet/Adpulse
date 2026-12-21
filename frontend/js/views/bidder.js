@@ -1,9 +1,9 @@
 import { CONFIG, auth, state } from '../config.js';
-import { api, esc, fmtMoney } from '../api.js';
+import { api, esc, fmtMoney, fmtPct } from '../api.js';
 
 export async function renderBidder(root) {
   document.getElementById('page-title').textContent = 'Live bidding';
-  document.getElementById('page-sub').textContent = 'Watch the current lot, see bids arrive in real time over WebSocket, and place your bid.';
+  document.getElementById('page-sub').textContent = 'Watch open lots in real time, check ML bid forecasts, and place manual or auto-proxy bids.';
   let lots = [];
   try {
     lots = await api('/api/v1/lots');
@@ -16,7 +16,10 @@ export async function renderBidder(root) {
     root.innerHTML = '<div class="sum">No lots available yet. Ask an admin to create one.</div>';
     return;
   }
-  let activeId = lots[0].lot_id;
+
+  const savedLot = sessionStorage.getItem('adpulse_selected_lot');
+  let activeId = (savedLot && lots.some(l => l.lot_id === savedLot)) ? savedLot : lots[0].lot_id;
+  sessionStorage.removeItem('adpulse_selected_lot');
   let snap = null;
   let serverOffsetMs = 0;
 
@@ -24,11 +27,26 @@ export async function renderBidder(root) {
     <div class="toolbar">
       <div class="field">
         <label for="lot-sel">Select lot</label>
-        <select id="lot-sel">${lots.map(l => `<option value="${esc(l.lot_id)}">${esc(l.title)} (${esc(l.status)})</option>`).join('')}</select>
+        <select id="lot-sel">${lots.map(l => `<option value="${esc(l.lot_id)}" ${l.lot_id === activeId ? 'selected' : ''}>${esc(l.title)} (${esc(l.status)})</option>`).join('')}</select>
       </div>
       <button id="lot-refresh" class="btn sec" type="button">Refresh</button>
     </div>
     <div id="lot-stage"></div>`;
+
+  const updateForecast = async (bidDollars) => {
+    const fcEl = document.getElementById('bid-forecast');
+    if (!fcEl || !snap) return;
+    try {
+      const q = `?publisher_id=${encodeURIComponent(snap.publisher_id)}&geo=${encodeURIComponent(snap.geo)}&device=${encodeURIComponent(snap.device)}&hour=${snap.hour}&bid=${bidDollars}`;
+      const fc = await api('/api/v1/forecast' + q);
+      const hist = fc.sample_n > 0 && fc.hist_win_rate !== null
+        ? `Historical win rate at ${fmtMoney(bidDollars)} for ${esc(snap.geo)}/${esc(snap.device)}: <b>${fmtPct(fc.hist_win_rate)}</b> (${fc.sample_n} settled auctions).`
+        : `No settled auctions yet for ${esc(snap.geo)}/${esc(snap.device)}.`;
+      fcEl.innerHTML = `${hist} Model recommended floor: <b>${fmtMoney(fc.recommended_floor)}</b>.`;
+    } catch {
+      fcEl.textContent = '';
+    }
+  };
 
   const drawStage = () => {
     if (!snap) return;
@@ -52,31 +70,37 @@ export async function renderBidder(root) {
       return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
     };
 
+    const minDollars = (minNext / 100).toFixed(2);
     stage.innerHTML = `
       <div class="section" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
         <div>
           <h2 style="font-family:var(--serif);font-size:20px;margin:0">${esc(snap.title)}</h2>
-          <div class="muted">${esc(snap.description || '')}</div>
+          <div class="muted">${esc(snap.description || '')} · Segment: <b>${esc(snap.publisher_id)} / ${esc(snap.geo)} / ${esc(snap.device)} / ${snap.hour}:00</b></div>
         </div>
         <span class="lot-pill ${esc(snap.status)}">${esc(snap.status)}</span>
       </div>
       <div class="figures">
-        <div class="figure"><div class="lbl">${snap.high_bid_cents !== null ? 'Current high bid' : 'Starting floor'}</div><b>${fmtMoney(curCents / 100)}</b></div>
+        <div class="figure"><div class="lbl">${snap.high_bid_cents !== null ? 'Current high bid' : 'Reserve floor'}</div><b>${fmtMoney(curCents / 100)}</b></div>
         <div class="figure"><div class="lbl">Minimum next bid</div><b>${fmtMoney(minNext / 100)}</b></div>
         <div class="figure"><div class="lbl">High bidder</div><b>${esc(snap.high_bidder_name || 'None')}</b><div class="delta">${esc(youStatus)}</div></div>
         <div class="figure"><div class="lbl">Time remaining</div><b id="lot-cd">${fmtLeft()}</b></div>
         <div class="figure"><div class="lbl">Updates</div><b>v${snap.version}</b><div class="delta">WebSocket live</div></div>
       </div>
       <div class="section">
-        ${auth.user ? `
+        <div class="charts-2" style="padding:0;border-bottom:0">
           <form id="bid-form" class="toolbar" style="border-bottom:0;padding:0">
-            <div class="field"><label for="bid-amt">Your bid ($)</label><input id="bid-amt" type="number" step="0.5" min="${(minNext / 100).toFixed(2)}" value="${(minNext / 100).toFixed(2)}" style="width:110px"></div>
+            <div class="field"><label for="bid-amt">Manual bid ($)</label><input id="bid-amt" type="number" step="0.5" min="${minDollars}" value="${minDollars}" style="width:110px"></div>
             <button class="btn" type="submit" ${snap.status !== 'open' ? 'disabled' : ''}>Place bid</button>
             <button id="qb-1" class="btn sec" type="button" ${snap.status !== 'open' ? 'disabled' : ''}>+${fmtMoney(snap.min_inc_cents / 100)}</button>
             <button id="qb-2" class="btn sec" type="button" ${snap.status !== 'open' ? 'disabled' : ''}>+${fmtMoney((snap.min_inc_cents * 5) / 100)}</button>
           </form>
-          <div id="bid-err" class="err-msg"></div>
-        ` : `<div class="sum">Sign in on the <a href="#login">Account</a> page as a customer to place bids.</div>`}
+          <form id="proxy-form" class="toolbar" style="border-bottom:0;padding:0">
+            <div class="field"><label for="proxy-amt">Auto-bid max ($)</label><input id="proxy-amt" type="number" step="0.5" min="${minDollars}" value="${((minNext + snap.min_inc_cents * 4) / 100).toFixed(2)}" style="width:120px"></div>
+            <button class="btn sec" type="submit" ${snap.status !== 'open' ? 'disabled' : ''}>Set auto-bid</button>
+          </form>
+        </div>
+        <div id="bid-forecast" class="muted" style="margin-top:10px"></div>
+        <div id="bid-err" class="err-msg"></div>
       </div>
       <div class="section">
         <h2 class="section-h">Live bid feed</h2>
@@ -106,11 +130,25 @@ export async function renderBidder(root) {
     };
 
     const bf = document.getElementById('bid-form');
-    if (bf) {
-      bf.onsubmit = e => { e.preventDefault(); submitBid(Math.round((+document.getElementById('bid-amt').value || 0) * 100)); };
-      document.getElementById('qb-1').onclick = () => submitBid(minNext);
-      document.getElementById('qb-2').onclick = () => submitBid(minNext + snap.min_inc_cents * 4);
-    }
+    const bidInput = document.getElementById('bid-amt');
+    bf.onsubmit = e => { e.preventDefault(); submitBid(Math.round((+bidInput.value || 0) * 100)); };
+    bidInput.oninput = () => updateForecast(+bidInput.value || 0);
+    document.getElementById('qb-1').onclick = () => submitBid(minNext);
+    document.getElementById('qb-2').onclick = () => submitBid(minNext + snap.min_inc_cents * 4);
+
+    document.getElementById('proxy-form').onsubmit = async e => {
+      e.preventDefault();
+      const maxCents = Math.round((+document.getElementById('proxy-amt').value || 0) * 100);
+      try {
+        snap = await api(`/api/v1/lots/${activeId}/proxy`, {method: 'POST', body: JSON.stringify({max_cents: maxCents})});
+        drawStage();
+      } catch (err) {
+        const el = document.getElementById('bid-err');
+        if (el) el.textContent = err.message;
+      }
+    };
+
+    updateForecast(+minDollars);
   };
 
   const connectLot = async id => {

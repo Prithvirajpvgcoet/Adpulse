@@ -65,3 +65,44 @@ async def test_admin_lot_role_guard_and_console_views():
         assert os.path.isfile(os.path.join(fe_dir, "index.html"))
         assert os.path.isfile(os.path.join(fe_dir, "customer.html"))
         assert os.path.isfile(os.path.join(fe_dir, "admin.html"))
+
+
+@pytest.mark.asyncio
+async def test_forecast_and_my_bids_endpoints():
+    import datetime as dt
+
+    class UnifiedPool:
+        async def fetchrow(self, sql, *args):
+            return {"sample_n": 10, "hist_win_rate": 0.7}
+
+        async def fetch(self, sql, *args):
+            return [{
+                "lot_id": "00000000-0000-4000-8000-000000000101",
+                "title": "StreamTV US CTV Prime (20:00)",
+                "publisher_id": "p8",
+                "geo": "US",
+                "device": "ctv",
+                "status": "open",
+                "high_bid_cents": 1500,
+                "high_bidder_id": "00000000-0000-4000-8000-0000000000c1",
+                "high_bidder_name": "Alice",
+                "my_max_bid_cents": 1500,
+                "my_proxy_cents": 2000,
+                "last_bid_at": dt.datetime(2026, 12, 21, 10, 0, tzinfo=dt.timezone.utc),
+            }]
+
+    app.state.pool = UnifiedPool()
+    transport = httpx.ASGITransport(app=app)
+    cust_tok = create_token("00000000-0000-4000-8000-0000000000c1", "alice@adpulse.local", "Alice", "customer")
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r_fc = await client.get(
+            "/api/v1/forecast",
+            params={"publisher_id": "p8", "geo": "US", "device": "ctv", "hour": 20, "bid": 2.0},
+        )
+        assert r_fc.status_code == 200
+        assert r_fc.json()["sample_n"] == 10 and r_fc.json()["hist_win_rate"] == 0.7
+
+        r_mb = await client.get("/api/v1/my-bids", headers={"Authorization": f"Bearer {cust_tok}"})
+        assert r_mb.status_code == 200
+        assert r_mb.json()[0]["outcome"] == "Leading"
+        assert r_mb.json()[0]["my_proxy_cents"] == 2000
