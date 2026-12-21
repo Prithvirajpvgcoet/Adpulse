@@ -63,4 +63,7 @@ async def test_admin_lot_role_guard_and_console_views():
         r_con = await client.get("/console/")
         assert r_con.status_code == 200
         assert "Live bidding" in r_con.text
-        assert "Live lot controls (Admin)" in r_con.text
+
+        r_adm_js = await client.get("/console/js/views/admin.js")
+        assert r_adm_js.status_code == 200
+        assert "Live lot controls (Admin)" in r_adm_js.text

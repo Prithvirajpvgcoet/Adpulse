@@ -2,6 +2,13 @@
 
 A concurrent ad-auction simulator in FastAPI/asyncio with batched PostgreSQL `COPY` logging, SQL analytics, an XGBoost floor-price model, and paired offline A/B evaluation.
 
+## Documentation
+
+- [Architecture & Directory Layout](docs/architecture.md)
+- [REST & WebSocket API Reference](docs/api.md)
+- [Deployment & Environment Variables](docs/deployment.md)
+- [Engineering & AI-Assisted Coding Log](NOTES.md)
+
 ## Architecture
 
 ```mermaid

@@ -85,7 +85,13 @@ async def test_api_health_bid_stats_recommend_and_console():
         r_con = await client.get("/console/")
         assert r_con.status_code == 200
         assert "AdPulse Console" in r_con.text
-        assert "Model outcome" in r_con.text
+        assert "js/app.js" in r_con.text
+
+        r_css = await client.get("/console/css/styles.css")
+        assert r_css.status_code == 200 and "--accent" in r_css.text
+
+        r_adm_js = await client.get("/console/js/views/admin.js")
+        assert r_adm_js.status_code == 200 and "Model outcome" in r_adm_js.text
 
 
 @pytest.mark.asyncio
