@@ -23,8 +23,8 @@ export async function renderAdmin(root) {
           <div class="field"><label for="adm-geo">Country</label><select id="adm-geo">${GEOS.map(g => `<option value="${g}">${g}</option>`).join('')}</select></div>
           <div class="field"><label for="adm-dev">Device</label><select id="adm-dev">${DEVS.map(d => `<option value="${d}">${d}</option>`).join('')}</select></div>
           <div class="field"><label for="adm-hr">Hour</label><input id="adm-hr" type="number" min="0" max="23" value="20" style="width:68px"></div>
-          <div class="field"><label for="adm-fl">Reserve floor ($)</label><input id="adm-fl" type="number" step="0.05" min="0" value="1.00" style="width:92px"></div>
-          <div class="field"><label for="nl-inc">Min inc ($)</label><input id="nl-inc" type="number" step="0.25" min="0.25" value="0.50" style="width:80px"></div>
+          <div class="field"><label for="adm-fl">Reserve floor ($)</label><input id="adm-fl" type="number" step="0.01" min="0" value="1.00" style="width:92px"></div>
+          <div class="field"><label for="nl-inc">Min inc ($)</label><input id="nl-inc" type="number" step="0.01" min="0.01" value="0.50" style="width:80px"></div>
           <div class="field"><label for="nl-dur">Duration (s)</label><input id="nl-dur" type="number" min="10" max="3600" value="120" style="width:80px"></div>
           <button class="btn" type="submit">Create lot</button>
           <button id="adm-use-rec" class="btn sec" type="button">Use recommended floor</button>

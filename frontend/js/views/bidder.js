@@ -18,7 +18,10 @@ export async function renderBidder(root) {
   }
 
   const savedLot = sessionStorage.getItem('adpulse_selected_lot');
-  let activeId = (savedLot && lots.some(l => l.lot_id === savedLot)) ? savedLot : lots[0].lot_id;
+  const firstOpen = lots.find(l => l.status === 'open');
+  let activeId = (savedLot && lots.some(l => l.lot_id === savedLot))
+    ? savedLot
+    : (firstOpen ? firstOpen.lot_id : lots[0].lot_id);
   sessionStorage.removeItem('adpulse_selected_lot');
   let snap = null;
   let strat = null;
@@ -142,15 +145,16 @@ export async function renderBidder(root) {
       </div>
       <div class="section">
         <form id="bid-form" class="toolbar" style="border-bottom:0;padding:0">
-          <div class="field"><label for="bid-amt">Manual bid ($)</label><input id="bid-amt" type="number" step="0.5" min="${minDollars}" value="${minDollars}" style="width:110px"></div>
+          <div class="field"><label for="bid-amt">Manual bid ($)</label><input id="bid-amt" type="number" step="0.01" min="${minDollars}" value="${minDollars}" style="width:110px"></div>
           <button class="btn" type="submit" ${snap.status !== 'open' ? 'disabled' : ''}>Place bid</button>
           <button id="qb-1" class="btn sec" type="button" ${snap.status !== 'open' ? 'disabled' : ''}>+${fmtMoney(snap.min_inc_cents / 100)}</button>
           <button id="qb-2" class="btn sec" type="button" ${snap.status !== 'open' ? 'disabled' : ''}>+${fmtMoney((snap.min_inc_cents * 5) / 100)}</button>
         </form>
         <form id="proxy-form" class="toolbar" style="border-bottom:0;padding:12px 0 0">
-          <div class="field"><label for="proxy-amt">Auto-bid max ($)</label><input id="proxy-amt" type="number" step="0.5" min="${minDollars}" value="${defaultProxy}" style="width:110px"></div>
+          <div class="field"><label for="proxy-amt">Auto-bid max ($)</label><input id="proxy-amt" type="number" step="0.01" min="${minDollars}" value="${defaultProxy}" style="width:110px"></div>
           <button class="btn sec" type="submit" ${snap.status !== 'open' ? 'disabled' : ''}>Set auto-bid</button>
         </form>
+        ${snap.status !== 'open' ? `<div class="sum" style="margin-top:10px">This lot is currently <b>${esc(snap.status)}</b>. Bidding opens when an Admin clicks <b>Start</b> (or select an <b>open</b> lot above).</div>` : ''}
         <div id="bid-forecast" class="muted" style="margin-top:10px"></div>
         <div id="bid-err" class="err-msg"></div>
       </div>
@@ -214,7 +218,7 @@ export async function renderBidder(root) {
     if (state.lotWs) { try { state.lotWs.close(); } catch {} state.lotWs = null; }
     [snap, strat] = await Promise.all([
       api(`/api/v1/lots/${id}`),
-      api(`/api/v1/strategy/${id}`)
+      api(`/api/v1/strategy/${id}`).catch(() => null)
     ]);
     if (snap.server_now) serverOffsetMs = Date.parse(snap.server_now) - Date.now();
     drawStage();
