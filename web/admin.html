@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AdPulse — Admin Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div>
+      <div class="brand-title">AdPulse<span class="brand-dot" aria-hidden="true"></span></div>
+      <div class="brand-sub">Admin console</div>
+      <nav class="nav-groups" aria-label="Admin">
+        <div class="nav-group">
+          <div class="nav-label">Analytics</div>
+          <a class="nav-item" href="#overview" data-route="overview">Overview</a>
+          <a class="nav-item" href="#reports" data-route="reports">Reports</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">Tools</div>
+          <a class="nav-item" href="#inspector" data-route="inspector">Bid inspector</a>
+          <a class="nav-item" href="#floors" data-route="floors">Floors</a>
+          <a class="nav-item" href="#admin" data-route="admin">Run auctions</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">System</div>
+          <a class="nav-item" href="#performance" data-route="performance">Performance</a>
+        </div>
+      </nav>
+    </div>
+    <div class="side-foot">
+      <div id="auth-box" class="auth-box"></div>
+      <label for="api-base">API address</label>
+      <input id="api-base" type="text" spellcheck="false">
+      <label class="check-row">
+        <input id="force-demo" type="checkbox">
+        <span>Use sample data</span>
+      </label>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="head">
+      <div>
+        <h1 id="page-title">Overview</h1>
+        <p class="subtitle" id="page-sub"></p>
+      </div>
+      <div id="status-chip" class="chip demo" role="status">Sample data</div>
+    </div>
+    <div id="view"></div>
+  </main>
+</div>
+<script type="module" src="js/admin_app.js"></script>
+</body>
+</html>
