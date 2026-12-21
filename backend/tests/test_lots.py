@@ -106,3 +106,57 @@ async def test_forecast_and_my_bids_endpoints():
         assert r_mb.status_code == 200
         assert r_mb.json()[0]["outcome"] == "Leading"
         assert r_mb.json()[0]["my_proxy_cents"] == 2000
+
+
+@pytest.mark.asyncio
+async def test_lot_strategy_endpoint():
+    class StratTx:
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+
+    class StratConn:
+        def transaction(self): return StratTx()
+        async def fetchrow(self, sql, *args):
+            return {
+                "lot_id": "00000000-0000-4000-8000-000000000101",
+                "title": "StreamTV US CTV Prime (20:00)",
+                "description": "",
+                "publisher_id": "p8",
+                "geo": "US",
+                "device": "ctv",
+                "hour": 20,
+                "floor_cents": 100,
+                "min_inc_cents": 50,
+                "duration_s": 120,
+                "high_bid_cents": None,
+                "high_bidder_id": None,
+                "high_bidder_name": None,
+                "status": "open",
+                "ends_at": None,
+                "version": 1,
+                "created_at": None,
+            }
+        async def fetch(self, sql, *args):
+            return []
+
+    class StratPool:
+        def acquire(self):
+            class Ctx:
+                async def __aenter__(self): return StratConn()
+                async def __aexit__(self, *a): return False
+            return Ctx()
+        async def fetchrow(self, sql, *args):
+            if "percentile_cont" in sql:
+                return {"sample_n": 20, "p25": 1.2, "p50": 1.8, "p75": 2.4}
+            return {"bid_count": 3, "unique_bidders": 2}
+
+    app.state.pool = StratPool()
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        r = await client.get("/api/v1/strategy/00000000-0000-4000-8000-000000000101")
+        assert r.status_code == 200
+        d = r.json()
+        assert d["zone"] == "Bargain"
+        assert d["p25"] == 1.2 and d["p50"] == 1.8 and d["p75"] == 2.4
+        assert d["suggested_max_cents"] == 180
+        assert d["unique_bidders"] == 2

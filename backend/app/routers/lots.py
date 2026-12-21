@@ -150,6 +150,76 @@ async def bid_forecast(
     }
 
 
+@router.get("/api/v1/strategy/{lot_id}")
+async def lot_strategy(lot_id: str, request: Request):
+    snap = await get_lot_snapshot(request.app.state.pool, lot_id)
+    lot_uuid = uuid.UUID(lot_id)
+    rec = lookup_detail(snap["publisher_id"], snap["geo"], snap["device"], snap["hour"])
+
+    hist = await request.app.state.pool.fetchrow(
+        """
+        SELECT count(*)::int AS sample_n,
+               percentile_cont(0.25) WITHIN GROUP (ORDER BY clearing_price)::float AS p25,
+               percentile_cont(0.50) WITHIN GROUP (ORDER BY clearing_price)::float AS p50,
+               percentile_cont(0.75) WITHIN GROUP (ORDER BY clearing_price)::float AS p75
+        FROM auctions
+        WHERE filled = true AND geo = $1 AND device = $2
+        """,
+        snap["geo"],
+        snap["device"],
+    )
+    comp = await request.app.state.pool.fetchrow(
+        """
+        SELECT count(*)::int AS bid_count,
+               count(DISTINCT user_id)::int AS unique_bidders
+        FROM lot_bids
+        WHERE lot_id = $1 AND accepted = true
+        """,
+        lot_uuid,
+    )
+
+    sample_n = hist["sample_n"] if hist else 0
+    if sample_n >= 5 and hist["p50"] is not None:
+        p25, p50, p75 = round(hist["p25"], 2), round(hist["p50"], 2), round(hist["p75"], 2)
+    else:
+        base = rec["floor"]
+        p25, p50, p75 = round(base * 0.90, 2), round(base * 1.15, 2), round(base * 1.45, 2)
+
+    cur_cents = snap["high_bid_cents"] if snap["high_bid_cents"] is not None else snap["floor_cents"]
+    min_next_cents = (
+        snap["floor_cents"]
+        if snap["high_bid_cents"] is None
+        else snap["high_bid_cents"] + snap["min_inc_cents"]
+    )
+    cur_dollars = cur_cents / 100.0
+    if cur_dollars <= p25:
+        zone = "Bargain"
+        verdict = "Current price is below the 25th percentile. Set a disciplined Auto-Bid up to the median fair value to win cheaply without triggering a bidding war."
+    elif cur_dollars <= p75:
+        zone = "Fair value"
+        verdict = "Price is inside the normal market range. Use Auto-Bid capped at your max willingness to pay; avoid bidding in the last 5s (anti-sniping adds +10s)."
+    else:
+        zone = "Overheated"
+        verdict = "Price is above the 75th percentile for this segment. Consider switching to a lower-competition lot unless this slot is critical."
+
+    suggested_max_cents = max(min_next_cents, int(round(p50 * 100)))
+    return {
+        "lot_id": lot_id,
+        "recommended_floor": rec["floor"],
+        "sample_n": sample_n,
+        "p25": p25,
+        "p50": p50,
+        "p75": p75,
+        "bid_count": comp["bid_count"] if comp else 0,
+        "unique_bidders": comp["unique_bidders"] if comp else 0,
+        "zone": zone,
+        "verdict": verdict,
+        "suggested_max_cents": suggested_max_cents,
+        "conservative_max_cents": max(min_next_cents, int(round(p25 * 100))),
+        "aggressive_max_cents": max(min_next_cents, int(round(p75 * 100))),
+    }
+
+
 @router.post("/api/v1/lots/{lot_id}/{action}")
 async def control_lot(
     lot_id: str,
